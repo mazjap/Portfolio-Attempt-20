@@ -302,21 +302,19 @@ The printed URL is `https://jordan-christensen.com/apps/trekpoint/t/<id>` (optio
 
 ### 5. Folio: trails, signs, and scans (L)
 
-In Folio's own repository. It needs steps 1 and 2 running on a dev backend, and can be built alongside step 4. It follows Folio's patterns: a protocol and `Test…` fake per repository, environment pinning before every write, `ContentRules` kept in step with the server, and view-model tests.
+Done November 21, 2026, in Folio's repository (`005eb1e`; your uncommitted settings changes there were left alone). The details are in Folio's `DEVDOC.md`, "Trails, signs, and scans".
 
-- [ ] **Models and networking:** `Trail`, `TrailSummary`, `TrailSign`, and `ScanTotals` models. `AppSummary` gains `features`. `TrailsRepository` (list, details, upload, signs, retire) and `ScansRepository`, each with a fake that acts like the server. `URLProcessor` gains a raw-body upload (`application/gpx+xml`), since media uploads are multipart. `ContentRules` gains the 64-character trail and sign ID rule, the 2 MB limit, and the 50-sign limit.
-- [ ] **GPX parsing in Folio** (`XMLParser`, off the main actor): name, description, paths, markers, distance, and gain, matching the server's numbers. It checks a file before upload with the server's rules, so problems show before sending. The planned Hikes tab can reuse it.
-- [ ] **Getting GPX files in:**
-  - A file picker (`NSOpenPanel` on macOS, following `PendingImage.chooseFiles`, because `.fileImporter` inside a `Form` does nothing there).
-  - Drag and drop onto the Trails section on macOS.
-  - **Open in Folio** from TrekPoint's share sheet and the Files app: declare the GPX type (`com.topografix.gpx`, conforming to `public.xml`) and a document type in `Info.plist`, and handle `onOpenURL` by opening a new-trail sheet, asking which app's trails it's for if more than one app has them.
-- [ ] **Trails section** in `AppDetailView` (only for apps with the `trails` feature): the trails with distance, gain, and sign count, plus a collapsed list of retired IDs. **Add Trail** opens the new-trail screen.
-- [ ] **New trail and replacing one:** a preview of the file (MapKit `Map` with the path in its TrekPoint color and the markers, the stats, and any problems), and an ID field pre-filled from the trail's name (`String.slugified`), checked against existing and retired IDs. The ID locks after the first upload. **Replace GPX** on an existing trail shows the old and new stats side by side before sending, with `X-Expected-Version`. The name and description come from the GPX, so they're edited in TrekPoint and re-exported.
-- [ ] **Trail screen:** map, stats, **Copy Link**, **Open in Browser**, signs, scans for this trail (a small chart and totals per sign), and **Retire Trail**. Retiring asks first, naming the trail and saying that printed signs will show "This trail isn't available" and that the ID can never be used again.
-- [ ] **Signs and QR codes:** **Add Sign** (an ID from the label, like "Aspen Grove kiosk" → `aspen-grove-kiosk`, plus an optional note on where it's posted). Each sign shows its QR code (Core Image's `CIQRCodeGenerator` at error correction level Q) for `https://jordan-christensen.com/apps/trekpoint/t/<trail>?s=<sign>`. The QR code always uses Prod's address, even when Folio is on Dev, with Dev's link shown separately for testing. It can be exported as a print-size PNG (ShareLink on iOS; a save panel on macOS, which needs the sandbox's user-selected files changed from read-only to read-write) and copied. Signs can be retired (with a confirmation) but not deleted, matching the server.
-- [ ] **Scans screen** (from the Trails section): a range picker (last 30 days, the last 12 months, or a month), a Swift Charts bar chart of scans per day or month, and totals by trail and by sign, with `other` and "no sign" shown in plain words. Refreshable, and pinned to its environment like the lists. It needs the API key even to read, so it says so if Settings has none.
-- [ ] **Tests:** GPX parsing (TrekPoint's export, `rte`-only, unknown marker types, no elevation, too large, not GPX), the new-trail view model (ID rules, taken and retired IDs, upload, environment change), replacing (version conflict), signs (adding, ID rules, the limit, retiring), the QR payload, and the scans view model's totals. Sample content for `UITestContent`, and a UI test that opens a trail and its scans.
-- [ ] **Docs:** Folio's `DEVDOC.md` and `CLAUDE.md` (the new tab content, the GPX type, the entitlement change, the new repositories and fakes). The **Hikes tab** item above can reuse the import, parsing, and map.
+- [x] **Models and networking:** `Trail.swift` models, `AppSummary.features` (`[]` from older servers), `TrailsRepository` plus `TestTrailsRepository`, `URLProcessor.putFile` (the GPX as the body) and `authorizedGet` (scans), `APIError.gone` for `410`, and the trail and sign rules in `ContentRules`. GPX downloads send `X-Count-Scan: no`.
+- [x] **GPX parsing:** `GPXFile` (`XMLParser`) with the server's rules and numbers, including TrekPoint's colors and marker categories.
+- [x] **Getting GPX files in:** the file picker (`NSOpenPanel` on macOS, `.fileImporter` on iOS), drag and drop on macOS (onto the Trails section or the Add Trail sheet), and **Open in Folio** (`com.topografix.gpx` imported and declared as a document type; `OpenedGPXView` picks the app).
+- [x] **Trails section** in the app's screen for apps with the `trails` feature: trails with distance, climbing, and sign count, **Add Trail…**, **Scans**, and the retired IDs.
+- [x] **New trail and replacing one:** MapKit preview, stats, problems, an ID suggested from the name and checked against existing and retired IDs; replacing shows old and new stats and sends the version.
+- [x] **Trail screen:** map, stats, printed link (Copy), **Open in Browser**, signs, the last 30 days of scans, **Replace GPX File…**, and **Retire Trail…** with the planned confirmation.
+- [x] **Signs and QR codes:** **Add Sign** (ID from the label, optional note), level-Q QR codes on Prod's address (never `www.`), with the Dev link shown separately for testing, a 2048 px PNG (Save on macOS, which made user-selected files read-write; Share on iOS), Copy Link, and retiring with a confirmation.
+- [x] **Scans screen:** last 30 days, last 12 months, or any of the last 24 months; a Swift Charts bar chart; totals by trail and by sign with "No sign" and "Unknown or retired sign". It says when the API key is missing.
+- [x] **Tests:** `GPXFileTests` (7), `TrailViewModelTests.swift` (upload 6, trail screen 8, models and QR 4 (the QR test decodes the PNG back to the link), scan totals 4), 3 more `URLProcessorTests`, and a UI test that opens a trail and the scans. All Folio unit tests pass on macOS and iOS (iPhone 18 Pro Max simulator), and all 4 UI tests on iOS.
+- [x] **Docs:** Folio's `DEVDOC.md` and `CLAUDE.md`.
+- Not done: the **Hikes tab** item above can reuse `GPXFile`, `TrailMapView`, and `TrailUploadViewModel`'s file handling.
 
 ### 6. Deployment files and tools (S)
 
@@ -334,12 +332,16 @@ In Folio's own repository. It needs steps 1 and 2 running on a dev backend, and 
 
 ### 8. TrekPoint (iOS side, in its own repo)
 
-- [ ] Send `TREKPOINT-NOTES.md` (the edge cases and gotchas collected while building steps 1–7) to the TrekPoint maintainer with the updated brief.
+- [ ] Send `TREKPOINT-NOTES.md` to the TrekPoint maintainer. It's ready: it opens with a checklist of what the app needs to do, then the edge cases and gotchas from steps 1–7. The brief in TrekPoint's repository wasn't changed (the notes list where it's out of date).
 - [ ] Update the brief: the API path is `/api/apps/trekpoint/trails/<id>`, and the apps pass the invocation URL's `s` along on that request.
 - [ ] App changes (the brief's "not part of the website work"): the new path, forwarding `s`, and an install prompt (`SKOverlay`) in the clip after a trail is added.
 
 ### Decisions for you
 
+- [ ] **Deploy.** Everything is built and committed but not deployed; the order and checks are in `DEPLOY.md`, "TrekPoint trail links: the first deploy" (the backend needs **Run NPM Install** for its new dependency).
+- [ ] **The trail page's wording:** "Add it to the app to see it on the map along with your location." under "Follow it in TrekPoint", and "You can still record your own trails in TrekPoint." on the unavailable page are placeholders (`frontend/src/pages/TrailPage.tsx`).
+- [ ] **The App Store badge** is loaded from Apple's marketing tools, so visitors' browsers contact Apple (OpenStreetMap's tiles do the same for the map). Self-hosting the badge would avoid that one; say if you want it.
+- [ ] **Frontend `npm audit`:** 9 moderate advisories in ESLint's dev-only `minimatch`, from before this work. CI only fails on high. `npm audit fix` would update the ESLint packages; say if you want that done.
 - [ ] **TrekPoint's privacy policy:** add something like this (you edit the policy in Folio), and check how long Namecheap keeps access logs:
 
   > **Trail links.** When you open a trail from a QR code or a link to jordan-christensen.com, the app (or the website) downloads that trail from jordan-christensen.com. Like any web server, it records your IP address in its access logs, which the host keeps for a limited time. The site also counts how many times each trail is opened each day, and from which sign, without storing anything about you or your device.
@@ -473,6 +475,8 @@ Deployed October 29, 2026. Checked items were confirmed against the live site wi
 
 ### TrekPoint trail links (after it's built)
 
+- [ ] **Folio's Dev test links:** set Dev's address to the Vite server (`http://<name>.local:5173`, which passes `/api` to the backend), so a sign's test link opens the trail page. With Dev on the backend alone (`:3001`), uploads and scans work but the link shows Express's 404.
+- [ ] **Open in Folio:** check Folio appears for a `.gpx` file in TrekPoint's share sheet and in Files on iPhone, and under Open With in Finder. TrekPoint has to share the export as a `.gpx` file (not as text) for that.
 - [ ] **Folio against the dev backend:** export a trail from TrekPoint and use **Open in Folio** on the iPhone, and the file picker and drag and drop on the Mac. Check the preview, upload it, replace it with an edited export, add a sign, and export its QR code (print one to check it scans from a few feet away). Retire a test trail and a test sign, and check the confirmations.
 - [ ] **The trail page in Safari on an iPhone:** the map pans and pinches without trapping the page's scrolling, the markers' tooltips open on tap, and **Download GPX** saves `<id>.gpx` (or offers to open it in TrekPoint).
 - [ ] **The trail page locally:** scan the printed test code's Dev link (or open `/apps/trekpoint/t/<id>?s=<sign>`) on an iPhone and a desktop browser: map, stats, markers, Download GPX, App Store badge. Then check that Folio's Scans screen shows the visit under that sign. A made-up ID and a retired one show "This trail isn't available".

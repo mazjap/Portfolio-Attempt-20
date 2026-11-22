@@ -1,6 +1,19 @@
 # Notes for TrekPoint: trail links from jordan-christensen.com
 
-What the TrekPoint app and App Clip need to know about the website side of the trailhead QR codes: the edge cases and gotchas that came up while building it. It goes alongside the brief (`~/Developer/iOS Development/TrekPoint/website-app-clip-brief.md`), and it's collected as the work goes (plan: "TrekPoint trail links" in `TASKS.md`). Send it to the TrekPoint maintainer when the website work is done.
+What the TrekPoint app and App Clip need to know about the website side of the trailhead QR codes: the edge cases and gotchas that came up while building it. It goes alongside the brief (`~/Developer/iOS Development/TrekPoint/website-app-clip-brief.md`), which it updates where they differ.
+
+**Status (November 21, 2026):** the website side is built and tested (the backend, the trail page, the association file, and Folio for uploading trails), but **not deployed yet**. Until it is, the URLs below return the site's normal 404s. A local backend (`npm run dev` in the site's `backend/`) serves the same API for testing.
+
+## What TrekPoint needs to do
+
+1. **Download from the new path:** `https://jordan-christensen.com/api/apps/trekpoint/trails/<id>` (see "Changes from the brief").
+2. **Forward the link's `s`** on that request (`?s=<sign>`), and never send `X-Count-Scan`.
+3. **Handle `404` and `410`** as "This trail isn't available", in the App Clip too: a retired trail's printed code still opens the clip.
+4. **Download once per invocation.** Check a saved trail for changes with `HEAD`, which isn't counted.
+5. **Keep the export compatible:** GPX 1.0 or 1.1, no DOCTYPE, under 2 MB, shared as a `.gpx` file (so Folio can import it).
+6. **Tell the website about new or renamed path colors and marker categories:** the trail page and Folio copy TrekPoint's lists.
+7. **The privacy policy:** a suggested paragraph is in the site's `TASKS.md` ("Decisions for you"). Jordan edits the policy in Folio.
+8. **From the brief, unchanged:** the domain entitlements (`applinks:` and `appclips:` for `jordan-christensen.com`, no `www`) and the App Clip experience in App Store Connect. **Suggested:** an install prompt (`SKOverlay`) in the clip once a trail is added.
 
 ## Changes from the brief
 
@@ -80,7 +93,16 @@ What people see without the App Clip (or under Safari's card):
 - **Colors and marker types follow TrekPoint's own rules,** copied from `PathColor` and `MarkerCategory`:
   - A path's `trekpoint:color` is used if it's a known color name. Otherwise the path is orange when every point has a `<time>` (recorded) and red otherwise (drawn).
   - A marker's `<type>` matches a category by name or ID, ignoring case, and anything else is "Marker".
-  - **If TrekPoint adds or renames a color or category, the website needs the same change** (`frontend/src/lib/gpx.ts`).
+  - **If TrekPoint adds or renames a color or category, the website and Folio need the same change** (`frontend/src/lib/gpx.ts` and Folio's `GPXFile.swift`).
 - **The stats are in miles and feet.**
 - **A `404` and a `410` both show "This trail isn't available"**, with the App Store badge and a link to TrekPoint's support page.
 - **The App Store badge links to `https://apps.apple.com/app/id6743042859`.**
+
+## Getting trails onto the site (Folio)
+
+Trails are uploaded with Folio, the site's own app, from TrekPoint's exports:
+
+- **Share the export as a `.gpx` file.** Folio declares the `com.topografix.gpx` type (conforming to `public.xml`) and opens GPX files from the share sheet, Files, and Finder. If TrekPoint shares GPX as plain text or under another type, Folio won't be offered.
+- **The trail's name and description come from the file** (the first track's `<name>` and `<desc>`). To rename a trail, edit it in TrekPoint, export it again, and replace the file in Folio. The ID and signs stay.
+- **Folio suggests the trail ID from the name** (`Timp Summit` → `timp-summit`), so the first export's name shapes the permanent ID.
+- **Folio checks files with the same rules as the server** (GPX 1.0/1.1, no DOCTYPE, 2 MB), and shows problems before uploading.
