@@ -102,7 +102,7 @@ There is no database. All content is stored as pretty-printed JSON files.
 Each piece of content has its own file, named by its `id`:
 - `data/projects/my-project.json` → full `ProjectDetail` object
 - `data/posts/my-post.json` → full `PostDetail` object
-- `data/apps/<id>/privacy-policy.json` and `support.json`, and an app's trails under `data/apps/<id>/trails/` (see Trails in the API reference)
+- `data/apps/<id>/privacy-policy.json` and `support.json`, an app's trails under `data/apps/<id>/trails/`, and its scan totals under `data/apps/<id>/scans/` (see Trails and Scans in the API reference)
 
 ### Index files
 
@@ -150,7 +150,7 @@ It never deletes anything. Use it before and after deploying, and before cleanin
 ### Writes and concurrency
 
 - `writeJSON` writes a hidden temporary file (`.name.json.<random>.tmp`) in the same directory, then `rename`s it over the target. Readers always see a whole file, the old version or the new one.
-- Every write route runs its read-merge-write-regenerate sequence inside `withLock('<projects|posts|apps|media>', …)` (`src/lib/lock.ts`), so concurrent requests to one content type run one at a time and can't lose each other's changes.
+- Every write route runs its read-merge-write-regenerate sequence inside `withLock('<projects|posts|apps|media>', …)` (scan counts use `scans`) (`src/lib/lock.ts`), so concurrent requests to one content type run one at a time and can't lose each other's changes.
 - The lock is **in-process**. If Passenger ever runs more than one Node process for the site, two processes could still interleave writes: files stay whole, but the last writer wins. With one author (Folio), that's an accepted risk; a file lock would be the next step if it ever matters.
 
 ---
@@ -163,7 +163,7 @@ All write operations (POST, PUT, DELETE) require a `Bearer` token:
 Authorization: Bearer <API_SECRET>
 ```
 
-`API_SECRET` is read from the environment (`.env` file locally, an environment variable on cPanel's Setup Node.js App page in production). The `authenticate` middleware in `src/middleware/auth.ts` checks the header and returns 401 if missing or incorrect. GET routes are always public.
+`API_SECRET` is read from the environment (`.env` file locally, an environment variable on cPanel's Setup Node.js App page in production). The `authenticate` middleware in `src/middleware/auth.ts` checks the header and returns 401 if missing or incorrect. GET routes are public, except the scan totals (`GET /api/apps/:id/scans`).
 
 ---
 
@@ -183,7 +183,7 @@ Paths are built with `resolveInside(root, ...segments)`, which throws if the res
 
 ## API Reference
 
-### Authentication header (write routes only)
+### Authentication header (write routes and the scan totals)
 ```
 Authorization: Bearer <API_SECRET>
 ```
@@ -473,6 +473,34 @@ curl -X PUT --data-binary @timp-summit.gpx -H "Authorization: Bearer $API_SECRET
 
 **Storage:** `data/apps/<id>/trails/<trailId>.gpx` and `<trailId>.json` (`TrailDetails`), and `data/apps/<id>/retired-trails.json`. Writes run under `withLock('apps', …)`. If `retired-trails.json` can't be read, trail routes fail with `500` rather than treating the list as empty, so a retired ID can't come back by accident.
 
+### Scans — `GET /api/apps/:id/scans`
+
+A minimal counter for the trail QR codes: how often each trail's GPX was downloaded, per day and per sign. It stores no IP address, device, referrer, or time of day, only daily totals (`src/lib/scans.ts`).
+
+**What counts:** a `GET /api/apps/:id/trails/:trailId` answered with `200` or `304` (a repeat visit counts again). `HEAD` requests, `404`s, `410`s, and errors don't. It's counted after the response is sent, under `withLock('scans', …)`; a failed count is logged and never affects the download.
+
+**Which sign:** the request's `s` (TrekPoint and the trail page pass the link's `?s=` along) if it's one of the trail's signs that isn't retired; `other` for any other value (a retired sign, a typo, an array); `-` when there's none or it's empty. `other` is therefore reserved and can't be a sign ID.
+
+**Reading** needs the API key, the only `GET` that does:
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/api/apps/:id/scans?from=yyyy-mm&to=yyyy-mm` | ✓ | `ScanReport` for those months, inclusive |
+
+Both default to this month (in Denver). A bad month, `from` after `to`, or more than 24 months gets `400`. The response has `Cache-Control: private, no-store`.
+```json
+{
+  "from": "2026-11",
+  "to": "2026-11",
+  "days": {
+    "2026-11-21": { "timp-summit": { "aspen-grove": 3, "other": 1, "-": 2 } }
+  }
+}
+```
+Days with no scans, and months with none, are left out. Days are in America/Denver, so a scan at 11 pm on a summer evening counts on that day, not the next.
+
+**Storage:** `data/apps/<id>/scans/<yyyy-mm>.json`, the same shape as `days` for that month. A month file that can't be read is never written over: counts for it are dropped (and logged), and reading that month gets `500`. Scans aren't public, so `npm run snapshot` doesn't save them; they're only on the server (and in its backups). Shutdown waits for pending counts to be written.
+
 ---
 
 ## Logging
@@ -557,6 +585,8 @@ The dev server runs on port 3001. The frontend Vite dev server proxies `/api` an
 - `media`: orientation, names, sizes, the 2560 px cap, animation, format checks, delete containment.
 - `site`: sitemap, feed, share pages, escaping.
 - `bootstrap`: first run from nothing.
+- `trails`: GPX parsing and stats, upload, download headers and `304`s, details, the list, signs, retiring, and the app list's `features`.
+- `scans`: what counts and under which sign, Denver days, the authenticated read and its range, unreadable month files.
 - `writes`: conditional writes, create retries, app page versions, the app index, and media cleanup and in-use refusal on delete.
 - `snapshot`: the content backup against a running local server (app IDs, legacy media names, missing files). The script gets app IDs from `GET /api/apps`, falling back to the sitemap for a server deployed before that existed.
 

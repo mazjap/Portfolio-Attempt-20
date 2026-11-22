@@ -16,6 +16,8 @@ import type { RetiredTrail, TrailDetails, TrailSign, TrailSummary } from './type
 export const MAX_SIGNS = 50;
 const MAX_SIGN_LABEL = 100;
 const MAX_SIGN_NOTE = 500;
+/** Scans with an unregistered or retired sign count under this name (OTHER_SIGN in scans.ts). */
+const RESERVED_SIGN_ID = 'other';
 
 export function trailsDir(appId: string): string {
   return resolveInside(appsDir, appId, 'trails');
@@ -116,6 +118,7 @@ export function parseSigns(body: unknown, existing: TrailSign[], now: string): S
       errors.push(`${where}.id must be lowercase letters and digits with single hyphens between, at most 64 characters`);
       return;
     }
+    if (id === RESERVED_SIGN_ID) errors.push(`${where}.id can't be "${RESERVED_SIGN_ID}": scans with an unknown sign are counted under that name`);
     if (seen.has(id)) errors.push(`sign ${id} is listed twice`);
     seen.add(id);
     if (typeof label !== 'string' || label.trim() === '') errors.push(`sign ${id} needs a label`);

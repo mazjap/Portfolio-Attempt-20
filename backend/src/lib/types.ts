@@ -155,3 +155,13 @@ export interface TrailList {
   trails: TrailSummary[];
   retired: RetiredTrail[];
 }
+
+/** Scans per day (America/Denver), trail, and sign: `{ "2026-11-21": { "timp-summit": { "aspen-grove": 3, "-": 1 } } }`. */
+export type ScanDays = Record<string, Record<string, Record<string, number>>>;
+
+/** `GET /api/apps/:id/scans?from=yyyy-mm&to=yyyy-mm`. Signs are an active sign's ID, `other`, or `-` (no sign). */
+export interface ScanReport {
+  from: string;
+  to: string;
+  days: ScanDays;
+}

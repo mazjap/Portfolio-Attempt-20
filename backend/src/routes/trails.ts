@@ -7,6 +7,7 @@
 //   PUT    /api/apps/:id/trails/:trailId           upload or replace the GPX (raw body, at most 2 MB)
 //   PUT    /api/apps/:id/trails/:trailId/signs     replace the list of signs (JSON)
 //   DELETE /api/apps/:id/trails/:trailId           retire the trail: its ID gets 410 from then on
+//   GET    /api/apps/:id/scans?from=&to=           ScanReport (authenticated: the only private GET)
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
 import { mkdir, unlink } from 'fs/promises';
 import { authenticate } from '../middleware/auth.js';
@@ -18,11 +19,12 @@ import { withLock } from '../lib/lock.js';
 import { logger } from '../lib/logger.js';
 import { isValidTrailId } from '../lib/paths.js';
 import { formatErrors } from '../lib/schemas.js';
+import { countScan, isValidMonth, MAX_SCAN_MONTHS, monthsBetween, readScans, scanDay } from '../lib/scans.js';
 import { refreshSiteFiles } from '../lib/site.js';
 import {
   detailsPath, findRetired, gpxPath, listTrails, parseSigns, readDetails, readRetired, retiredPath, summarize, trailsDir,
 } from '../lib/trails.js';
-import type { RetiredTrail, TrailDetails, TrailList } from '../lib/types.js';
+import type { RetiredTrail, ScanReport, TrailDetails, TrailList } from '../lib/types.js';
 import { expectedVersion, isStale, staleMessage } from '../lib/versions.js';
 
 /** How long apps and browsers may reuse a downloaded GPX before checking for a fixed version. */
@@ -75,6 +77,13 @@ export function registerTrailRoutes(router: Router): void {
         fail(res, 404, 'Trail not found');
         return;
       }
+      // Count the scan once the response is out: GETs answered with the file or a 304 (a repeat
+      // visit), not HEADs or failures. Counting never delays or fails the download.
+      if (req.method === 'GET') {
+        res.once('finish', () => {
+          if (res.statusCode === 200 || res.statusCode === 304) void countScan(id, trailId, req.query.s);
+        });
+      }
       // sendFile adds ETag and Last-Modified and answers If-None-Match / If-Modified-Since with 304.
       res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
       res.setHeader('Cache-Control', GPX_CACHE_CONTROL);
@@ -106,6 +115,35 @@ export function registerTrailRoutes(router: Router): void {
       res.json(details);
     } catch (err) {
       logger.error(`Failed to fetch trail details ${id}/${trailId}: ${err}`);
+      fail(res, 500, 'Internal server error');
+    }
+  });
+
+  // Scan totals are private: who scanned what, and where, is the owner's business.
+  router.get('/:id/scans', authenticate, requireTrails, async (req, res) => {
+    const { id } = req.params;
+    const thisMonth = scanDay(new Date()).slice(0, 7);
+    const from = req.query.from ?? thisMonth;
+    const to = req.query.to ?? thisMonth;
+    if (!isValidMonth(from) || !isValidMonth(to)) {
+      fail(res, 400, 'from and to must be months, like 2026-11');
+      return;
+    }
+    const months = monthsBetween(from, to);
+    if (months.length === 0) {
+      fail(res, 400, 'from must not be after to');
+      return;
+    }
+    if (months.length > MAX_SCAN_MONTHS) {
+      fail(res, 400, `Ask for at most ${MAX_SCAN_MONTHS} months at a time`);
+      return;
+    }
+    try {
+      const report: ScanReport = { from, to, days: await readScans(id, months) };
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(report);
+    } catch (err) {
+      logger.error(`Failed to read scans of ${id} (${from} to ${to}): ${err}`);
       fail(res, 500, 'Internal server error');
     }
   });

@@ -272,9 +272,10 @@ The printed URL is `https://jordan-christensen.com/apps/trekpoint/t/<id>` (optio
 
 ### 2. Backend: scan counter (S)
 
-- [ ] On each counted trail `GET` (see Decisions), after the response is sent, add 1 to `data/apps/<appId>/scans/<yyyy-mm>.json` at `{ "<yyyy-mm-dd>": { "<trailId>": { "<sign>": n } } }`. Days are in America/Denver. The sign is the request's `s` if it's one of the trail's active signs, `other` if it's anything else, and `-` if there's none. A failed count is logged, never an error for the visitor.
-- [ ] `GET /api/apps/:id/scans?from=yyyy-mm&to=yyyy-mm` (authenticated, at most 24 months) returns `{ days: { "<yyyy-mm-dd>": { "<trailId>": { "<sign>": n } } } }` for those months, with missing months left out.
-- [ ] Tests: counts by day, trail, and sign; unknown, retired, and missing `s`; nothing counted for `HEAD`, `404`, and `410`; month boundaries in Denver time; the read needs auth and checks its range.
+- [x] On each counted trail `GET` (see Decisions), after the response is sent, add 1 to `data/apps/<appId>/scans/<yyyy-mm>.json` at `{ "<yyyy-mm-dd>": { "<trailId>": { "<sign>": n } } }`. Days are in America/Denver. The sign is the request's `s` if it's one of the trail's active signs, `other` if it's anything else, and `-` if there's none. A failed count is logged, never an error for the visitor. `other` is now refused as a sign ID, and a month file that can't be read is never written over (its counts are dropped and logged). Shutdown waits for pending counts.
+- [x] `GET /api/apps/:id/scans?from=yyyy-mm&to=yyyy-mm` (authenticated, at most 24 months, both default to this month) returns `{ from, to, days: { "<yyyy-mm-dd>": { "<trailId>": { "<sign>": n } } } }` for those months, with missing months left out, and `Cache-Control: private, no-store`.
+- [x] Tests (`test/scans.test.ts`, 6 tests, done November 21, 2026): counts by day, trail, and sign (including `304`s and IDs like `constructor`); unknown, retired, array, and missing `s`; nothing counted for `HEAD`, `404`, and `410`; Denver days across month ends and daylight time; the read's auth, defaults, and range checks; unreadable and odd month files.
+- Scans aren't public, so `npm run snapshot` (GETs without the key) doesn't save them. They're only on the server and in its backups.
 
 ### 3. Backend: share pages with the App Store tags (S)
 

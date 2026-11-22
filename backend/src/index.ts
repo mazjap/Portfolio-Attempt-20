@@ -3,6 +3,7 @@ import { allowedOrigins, createApp } from './app.js';
 import { mediaDir } from './lib/files.js';
 import { flushLogs, logger } from './lib/logger.js';
 import { checkConfiguration, ensureStorage } from './lib/bootstrap.js';
+import { scansSettled } from './lib/scans.js';
 
 const PORT = process.env.PORT ?? 3001;
 const app = createApp();
@@ -19,7 +20,7 @@ ensureStorage()
     });
 
     // Stop accepting connections, let in-flight requests (and the writes they're waiting on)
-    // finish, flush the log, then exit. Give up after 10 seconds.
+    // finish, write the scans they counted, flush the log, then exit. Give up after 10 seconds.
     let shuttingDown = false;
     const shutdown = (signal: string) => {
       if (shuttingDown) return;
@@ -30,6 +31,7 @@ ensureStorage()
         process.exit(1);
       }, 10_000).unref();
       server.close(async () => {
+        await scansSettled();
         await flushLogs();
         process.exit(0);
       });
