@@ -339,14 +339,17 @@ Legacy URL redirects (`/:appId-privacy` → `/apps/:appId/privacy-policy`, etc.)
 
 ### The map (`components/trails/TrailMap.tsx`)
 
-Leaflet 1.9 with OpenStreetMap's standard tiles (no key; the attribution is shown, as OSM's tile policy requires). It's lazy-loaded inside its own `ErrorBoundary`, so Leaflet and its CSS only load on trail pages, and a failure leaves the rest of the page working.
+Mapbox GL JS 3 with TrekPoint's own Mapbox styles (`MAP_STYLES` in `src/lib/trailMapData.ts`, the same URLs as `MapStyleSetting` in the app): **Map** (Mapbox Standard with terrain and contours) and **Satellite**, switched by the buttons in its corner. It's lazy-loaded inside its own `ErrorBoundary`, so Mapbox GL and its CSS (about 530 KB compressed, the build's chunk-size warning) only load on trail pages, and a failure leaves the rest of the page working.
 
-- Each path is drawn twice: a dark outline, then the path in its color, so TrekPoint's white and yellow paths show on light tiles. Markers are circles in their category's color.
-- **Tooltips get DOM text nodes, never strings.** Leaflet treats a string as HTML, and names come from the uploaded file.
-- Scrolling the page doesn't zoom the map (the buttons and pinching do). The map's animations are off when the visitor prefers reduced motion, and the view never animates.
-- It fits the trail once the container has a size (a `ResizeObserver`), because the container can still be 0×0 when the effect runs under `Suspense`, and fitting then zooms all the way in.
-- The container is `isolate`, so Leaflet's high `z-index` layers stay under the navbar.
+- **The token** is `VITE_MAPBOX_TOKEN` (see Environment variables), a public `pk.` token restricted by URL in your Mapbox account. Without one (CI, a fresh checkout) or without WebGL, the map's place says it isn't available, and the GPX download still works. A refused token (401/403) or missing style (404) shows the same message over the map.
+- **Data:** `trailMapData()` turns the parsed GPX into GeoJSON (`[longitude, latitude]`): paths as `MultiLineString`s with their TrekPoint color, markers as points with their category's color and a label. It's separate from the component, so it's tested without WebGL.
+- Each path is drawn twice, a dark outline and then its color, so TrekPoint's white and yellow paths show on any style. Markers are circle layers. The layers are added on every `style.load`, since switching styles drops them.
+- **Popups use `setText`, never `setHTML`:** names come from the uploaded file. Their text is dark on the popup's white box in both themes (`.mapboxgl-popup-content` in `index.css`).
+- **`cooperativeGestures`:** scrolling the page doesn't zoom the map (⌘/Ctrl + scroll does), and on a phone one finger scrolls the page (two fingers pan the map). Fades are off when the visitor prefers reduced motion, and fitting never animates.
+- It fits the trail once the container has a size (a `ResizeObserver` that also calls `map.resize()`), because the container can still be 0×0 when the effect runs under `Suspense`. A trail that's a single marker zooms to it (at most zoom 14).
+- Mapbox's logo and attribution stay on, as its terms require. Billing counts one map load per page view (50,000 a month free); switching styles doesn't count again.
 - The marker list below the map has the same information as text.
+- **After pulling this change, restart `npm run dev`:** a running Vite server keeps serving a stale copy of a newly added package (`504 Outdated Optimize Dep`), and it reads `.env.local` at startup.
 
 ---
 
@@ -414,6 +417,7 @@ Add a test with every fix. CI runs lint, tests, build, and audit.
 | Variable | Description |
 |----------|-------------|
 | `VITE_API_BASE_URL` | Base URL for API requests. Defaults to `""` (same-origin). Set to the backend URL in dev if not using the proxy. |
+| `VITE_MAPBOX_TOKEN` | The Mapbox public token for the trail map. Two tokens, both gitignored (`*.local`): `frontend/.env.local` holds the dev one (restricted to `http://localhost:5173`, `http://localhost:4173`, and `http://jordans-mac-studio.local:5173`; Mapbox allows only ports 80 and 443 unless a port is listed, and no IP addresses), and `frontend/.env.production.local` holds the prod one (restricted to `https://jordan-christensen.com`, which covers subdomains), which `npm run build` uses. Without it, the map says it isn't available. |
 
 ---
 

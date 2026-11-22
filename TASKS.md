@@ -246,7 +246,7 @@ Plus a small scan counter: each GPX download counts toward a daily total per tra
 The printed URL is `https://jordan-christensen.com/apps/trekpoint/t/<id>` (optionally `?s=<sign>`). Trail and sign IDs follow `isValidSlug`, at most 64 characters (the apps' limit), and are never reused.
 
 **Decisions (defaults in use unless you say otherwise):**
-- Map: **Leaflet with OpenStreetMap tiles** (small, no key, attribution shown), loaded only on trail pages. Topographic tiles can come later. The planned `/hikes` page would reuse the same map and GPX code.
+- Map: **Mapbox GL JS with TrekPoint's own styles** (Map and Satellite), loaded only on trail pages, with URL-restricted public tokens (dev and prod). It replaced Leaflet with OpenStreetMap tiles on November 22, 2026, at your request. The planned `/hikes` page would reuse the same map and GPX code.
 - Trail pages are **in the sitemap** (they're public, and searching a trail's name could find them). Retired ones are left out.
 - The counter counts **`GET` responses with `200` or `304`**, so a repeat visit counts again. `HEAD`, `404`, and `410` don't count, and link-preview bots don't count either, because they fetch the HTML, not the GPX.
 - Scan totals are read through an **authenticated** `GET`, the first one on the site. Every other `GET` stays public.
@@ -292,12 +292,12 @@ The printed URL is `https://jordan-christensen.com/apps/trekpoint/t/<id>` (optio
 
 - [x] Route `/apps/:appId/t/:trailId` → a lazy-loaded `TrailPage`, loaded with `useResource`. `api.ts` gains `api.trails.gpx(appId, trailId, sign, signal)`, which returns text and passes the page's `?s=` along so browser scans are counted too. **Download GPX** saves the copy already loaded, so it isn't another scan.
 - [x] `src/lib/gpx.ts`: parse with `DOMParser` into paths (`trk`/`rte`, name, description, points with elevation, color) and markers (`wpt`, name, description, type). Distance and gain use the server's rules, checked by a test that runs both parsers. Colors and marker categories follow TrekPoint's `PathColor` and `MarkerCategory`, including its fallbacks.
-- [x] The page: name and description, a map (`TrailMap`, lazy-loaded Leaflet 1.9.4 with OSM tiles) with each path in its TrekPoint color (with a dark outline, so white paths show) and the markers by category, distance and climbing in miles and feet, a text list of the markers, **Download GPX**, and Apple's official App Store badge (loaded from Apple's marketing tools, black or white by theme) linking to `https://apps.apple.com/app/id6743042859`.
+- [x] The page: name and description, a map (`TrailMap`, lazy-loaded; now Mapbox GL JS 3.34.2 with TrekPoint's styles) with each path in its TrekPoint color (with a dark outline, so white paths show) and the markers by category, distance and climbing in miles and feet, a text list of the markers, **Download GPX**, and Apple's official App Store badge (loaded from Apple's marketing tools, black or white by theme) linking to `https://apps.apple.com/app/id6743042859`.
   - `404` / `410`: "This trail isn't available", with the App Store badge and a support link. Other failures: `LoadErrorMessage`.
   - `useDocumentTitle`, the site's light and dark tokens, reduced motion respected (no map animations).
 - [x] Tests (done November 21, 2026): `src/lib/gpx.test.ts` (7: TrekPoint's export, matching the server, colors, routes and GPX 1.0, missing elevation, non-GPX, categories, formatting) and `src/pages/TrailPage.test.tsx` (7: loaded with one request carrying `s`, download without a second request, `404`, `410`, error and retry, a non-GPX response, an app without trails). CI's frontend job now installs the backend's dependencies for the parser comparison.
 - Checked in a browser (desktop dark, phone light) against a scratch backend with a TrekPoint screenshot trail: map, markers, badge, unavailable page, and the scan counts.
-- The badge images and the map tiles come from Apple's and OpenStreetMap's servers, so visitors' browsers contact them. Self-hosting the badge is an option if that matters; the tiles can't be.
+- The badge images and the map come from Apple's and Mapbox's servers, so visitors' browsers contact them. Self-hosting the badge is an option if that matters; the map can't be.
 - The copy under "Follow it in TrekPoint" ("Add it to the app to see it on the map along with your location.") and on the unavailable page are placeholders; adjust them to how TrekPoint describes itself.
 
 ### 5. Folio: trails, signs, and scans (L)
@@ -340,7 +340,7 @@ Done November 21, 2026, in Folio's repository (`005eb1e`; your uncommitted setti
 
 - [ ] **Deploy.** Everything is built and committed but not deployed; the order and checks are in `DEPLOY.md`, "TrekPoint trail links: the first deploy" (the backend needs **Run NPM Install** for its new dependency).
 - [ ] **The trail page's wording:** "Add it to the app to see it on the map along with your location." under "Follow it in TrekPoint", and "You can still record your own trails in TrekPoint." on the unavailable page are placeholders (`frontend/src/pages/TrailPage.tsx`).
-- [ ] **The App Store badge** is loaded from Apple's marketing tools, so visitors' browsers contact Apple (OpenStreetMap's tiles do the same for the map). Self-hosting the badge would avoid that one; say if you want it.
+- [ ] **The App Store badge** is loaded from Apple's marketing tools, so visitors' browsers contact Apple (Mapbox does the same for the map). Self-hosting the badge would avoid that one; say if you want it.
 - [ ] **Frontend `npm audit`:** 9 moderate advisories in ESLint's dev-only `minimatch`, from before this work. CI only fails on high. `npm audit fix` would update the ESLint packages; say if you want that done.
 - [ ] **TrekPoint's privacy policy:** add something like this (you edit the policy in Folio), and check how long Namecheap keeps access logs:
 
@@ -479,6 +479,7 @@ Deployed October 29, 2026. Checked items were confirmed against the live site wi
 - [ ] **Open in Folio:** check Folio appears for a `.gpx` file in TrekPoint's share sheet and in Files on iPhone, and under Open With in Finder. TrekPoint has to share the export as a `.gpx` file (not as text) for that.
 - [ ] **Folio against the dev backend:** export a trail from TrekPoint and use **Open in Folio** on the iPhone, and the file picker and drag and drop on the Mac. Check the preview, upload it, replace it with an edited export, add a sign, and export its QR code (print one to check it scans from a few feet away). Retire a test trail and a test sign, and check the confirmations.
 - [ ] **The trail page in Safari on an iPhone:** the map pans and pinches without trapping the page's scrolling, the markers' tooltips open on tap, and **Download GPX** saves `<id>.gpx` (or offers to open it in TrekPoint).
+- [ ] **The map with Mapbox:** restart `npm run dev` first (it keeps a stale copy of the new `mapbox-gl` package and reads `frontend/.env.local` at startup). On a trail page: your contour style, the Map/Satellite toggle, a marker's popup, ⌘-scroll to zoom, and two-finger panning on an iPhone.
 - [ ] **The trail page locally:** scan the printed test code's Dev link (or open `/apps/trekpoint/t/<id>?s=<sign>`) on an iPhone and a desktop browser: map, stats, markers, Download GPX, App Store badge. Then check that Folio's Scans screen shows the visit under that sign. A made-up ID and a retired one show "This trail isn't available".
 - [ ] **Deploy:** backend first (new dependency, so press **Run NPM Install**), then the frontend (check that `~/public_html/.well-known/apple-app-site-association` arrived, next to whatever AutoSSL keeps in `.well-known/`), then the `.htaccess` changes, then restart for the share pages.
 - [ ] **Check the live site:** `npm run smoke -- https://jordan-christensen.com --trail <id>`, the `curl` checks in the brief, and Apple's CDN copy (`https://app-site-association.cdn-apple.com/a/v1/jordan-christensen.com`, up to a day behind).

@@ -87,6 +87,8 @@ cd backend && npm ci && npm test && npm run build
 cd ../frontend && npm ci && npm run lint && npm test && npm run build
 ```
 
+The frontend build needs `frontend/.env.production.local` with `VITE_MAPBOX_TOKEN` (the prod Mapbox token, gitignored); without it the trail map says it isn't available. To check: `grep -l pk. dist/assets/TrailMap-*.js` finds it.
+
 Then, **backend first** (the frontend's RSS link and image sizes depend on it):
 
 1. **Backend:**
