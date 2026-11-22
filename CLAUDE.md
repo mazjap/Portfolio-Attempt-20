@@ -81,7 +81,7 @@ The backend runs as a cPanel "Setup Node.js App" (CloudLinux, Node 22; 20.9+ is 
   - Uploads that would overwrite an existing file get 409 unless `overwrite=true`.
   - Deleting `name.webp` also deletes its sizes. A media delete gets 409 while any record still uses the file (`findUsers` in `src/lib/references.ts`), and deleting a project or post deletes the files in its media folder that nothing else uses.
   - HEIC gets 415, because prebuilt sharp can't decode HEVC.
-- `src/lib/site.ts` writes `sitemap.xml`, `feed.xml`, and the share pages (`_meta/<path>.html`: the deployed `index.html` with per-page title and Open Graph tags) after every content change and at startup. Anything rendered into them must go through its `escape()`.
+- `src/lib/site.ts` writes `sitemap.xml`, `feed.xml`, and the share pages (`_meta/<path>.html`: the deployed `index.html` with per-page title and Open Graph tags, plus Safari's `apple-itunes-app` banner or App Clip card on TrekPoint's pages, from `src/lib/appCatalog.ts`) after every content change and at startup. Anything rendered into them must go through its `escape()`.
 
 ### API contract
 

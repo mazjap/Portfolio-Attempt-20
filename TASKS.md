@@ -279,13 +279,14 @@ The printed URL is `https://jordan-christensen.com/apps/trekpoint/t/<id>` (optio
 
 ### 3. Backend: share pages with the App Store tags (S)
 
-- [ ] A small table in code of each app's App Store details (TrekPoint: `6743042859`, App Clip `com.mazjap.TrekPoint.Clip`).
-- [ ] `sharePage` gains an optional `apple-itunes-app` tag, escaped like the rest:
+- [x] A small table in code of each app's App Store details (TrekPoint: `6743042859`, App Clip `com.mazjap.TrekPoint.Clip`): `src/lib/appCatalog.ts`, from step 1, now with `appleItunesApp()` and a `projectId` (the trail pages' preview image is that project's hero image).
+- [x] `sharePage` gains an optional `apple-itunes-app` tag, escaped like the rest:
   - TrekPoint's support and privacy pages get `app-id=6743042859`.
-  - Each trail page (`/apps/trekpoint/t/<id>`) gets `app-id=6743042859, app-clip-bundle-id=com.mazjap.TrekPoint.Clip, app-clip-display=card`, plus its own title and description from the trail's `.json`.
+  - Each trail page (`/apps/trekpoint/t/<id>`) gets `app-id=6743042859, app-clip-bundle-id=com.mazjap.TrekPoint.Clip, app-clip-display=card`, plus its own title and description from the trail's `.json`. The description is the stats in miles and feet ("7.4 mi with 4,790 ft of climbing.") followed by the GPX's description.
   - No other page gets either tag.
-- [ ] Trail pages go in the sitemap. Retired trails' share pages are removed by the existing cleanup.
-- [ ] Tests: the tags appear on exactly those pages; a trail name with `<`, `"`, or `&` is escaped; retiring a trail removes its share page.
+- [x] Trail pages go in the sitemap. Retired trails' share pages are removed by the existing cleanup. Sign changes don't rewrite the site files (signs aren't on the page).
+- [x] Tests (3 more in `test/site.test.ts`, done November 21, 2026): the tags appear on exactly those pages; a trail name and description with `<`, `"`, or `&` are escaped; replacing a trail updates its page; retiring removes the page and its sitemap entry; the stats wording.
+- The trail pages aren't served until step 6 adds `apps/<id>/t/<trailId>` to the `.htaccess` share-page rule.
 
 ### 4. Frontend: the trail page (M)
 
@@ -328,6 +329,7 @@ In Folio's own repository. It needs steps 1 and 2 running on a dev backend, and 
 
 ### 8. TrekPoint (iOS side, in its own repo)
 
+- [ ] Send `TREKPOINT-NOTES.md` (the edge cases and gotchas collected while building steps 1–7) to the TrekPoint maintainer with the updated brief.
 - [ ] Update the brief: the API path is `/api/apps/trekpoint/trails/<id>`, and the apps pass the invocation URL's `s` along on that request.
 - [ ] App changes (the brief's "not part of the website work"): the new path, forwarding `s`, and an install prompt (`SKOverlay`) in the clip after a trail is added.
 

@@ -469,7 +469,7 @@ curl -X PUT --data-binary @timp-summit.gpx -H "Authorization: Bearer $API_SECRET
 - `distance` is in meters along every path (great-circle, segment by segment). `elevationGain` is meters climbed, counting a change only once it reaches 3 m from the last counted elevation (GPS noise otherwise inflates it), or `null` when no point has an elevation. The trail page and Folio should compute it the same way.
 - `TrailSummary` (in the list) is `id`, `name`, `distance`, `elevationGain`, `signCount` (signs not retired), and `updatedAt`. `RetiredTrail` is `{ id, name, retiredAt }`.
 
-**Signs** (`PUT …/signs`) take the whole list, `{ "signs": [{ "id", "label", "note"?, "retired"? }] }`, at most 50 per trail with retired ones included. The server sets `addedAt` and `retiredAt` (`retired: true` retires a sign; leaving `retired` out keeps it as it was). A list that drops an existing sign or sets `retired: false` on a retired one gets `400`. Signs bump the trail's `updatedAt` (so `X-Expected-Version` works) but not the GPX's `Last-Modified`.
+**Signs** (`PUT …/signs`) take the whole list, `{ "signs": [{ "id", "label", "note"?, "retired"? }] }`, at most 50 per trail with retired ones included. The server sets `addedAt` and `retiredAt` (`retired: true` retires a sign; leaving `retired` out keeps it as it was). A list that drops an existing sign or sets `retired: false` on a retired one gets `400`. Sign IDs follow the trail ID rule, and `other` is reserved (scans with an unknown sign are counted under it; see Scans). Signs bump the trail's `updatedAt` (so `X-Expected-Version` works) but not the GPX's `Last-Modified`.
 
 **Storage:** `data/apps/<id>/trails/<trailId>.gpx` and `<trailId>.json` (`TrailDetails`), and `data/apps/<id>/retired-trails.json`. Writes run under `withLock('apps', …)`. If `retired-trails.json` can't be read, trail routes fail with `500` rather than treating the list as empty, so a retired ID can't come back by accident.
 
@@ -528,14 +528,19 @@ Every HTTP request is logged on response finish via the first middleware in `ind
 
 ## Site Files: sitemap, feed, and share pages
 
-`src/lib/site.ts` writes three kinds of public files into `publicDir`. They're rebuilt after every content change (projects, posts, app pages), at startup, and by `npm run regen`. The writes are atomic, behind the `site` lock.
+`src/lib/site.ts` writes three kinds of public files into `publicDir`. They're rebuilt after every content change (projects, posts, app pages, and trail uploads and retirements, but not sign changes), at startup, and by `npm run regen`. The writes are atomic, behind the `site` lock.
 
-- **`sitemap.xml`:** the home page, both list pages, every listed project and post, and every app page, with `lastmod` dates.
+- **`sitemap.xml`:** the home page, both list pages, every listed project and post, every app page, and every trail page (`/apps/<id>/t/<trailId>`; retired trails are left out), with `lastmod` dates.
 - **`feed.xml`:** an RSS 2.0 feed of the 20 newest posts (title, link, date, excerpt, tags).
 - **Share pages** (`_meta/<path>.html`): one per page in the sitemap except `/`. Each is the deployed `index.html` with that page's `<title>`, meta description, canonical URL, and Open Graph and Twitter tags filled in. Every value is HTML-escaped.
   - The `.htaccess` rule in `deploy/public_html.htaccess` serves `_meta/projects/<id>.html` for `/projects/<id>` (and so on) when the file exists. Link previews then get real metadata without running JavaScript, and the page still boots the app.
   - Pages for deleted content are removed.
   - If there's no `index.html` in `publicDir` (local development), no share pages are written.
+- **Safari's `apple-itunes-app` tag**, for apps with App Store details in `src/lib/appCatalog.ts` (only TrekPoint so far). Safari reads it only from the HTML the server sends, which is why it's in the share pages and not added by the app's JavaScript.
+  - The app's support and privacy pages get the plain App Store banner: `app-id=6743042859`.
+  - Its trail pages get the App Clip card: `app-id=6743042859, app-clip-bundle-id=com.mazjap.TrekPoint.Clip, app-clip-display=card`.
+  - No other page gets either. Adding an app's `appStoreId` to the catalog gives its support and privacy pages the banner.
+- **Trail share pages** use the trail's name as the title, and the description is its stats (`7.4 mi with 4,790 ft of climbing.`, from `trailStats`) followed by the GPX's description. Both come from the uploaded file, so they're escaped like everything else. The preview image is the hero image of the app's project (`projectId` in the catalog). The `.htaccess` rule needs `apps/<id>/t/<trailId>` added before these are served (step 6 of the TrekPoint plan in `TASKS.md`).
 
 Because share pages copy `index.html`, they need rewriting after a frontend deploy: restart the backend, or run `node scripts/regenerate.js`. Until then, they reference the previous build's assets.
 

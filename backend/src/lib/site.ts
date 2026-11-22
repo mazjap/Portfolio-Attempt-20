@@ -12,7 +12,9 @@ import { derivativePath } from './images.js';
 import { withLock } from './lock.js';
 import { logger } from './logger.js';
 import { isValidSlug } from './paths.js';
-import type { AppPrivacyPolicy, AppSupport, PostPreview, ProjectPreview } from './types.js';
+import { appHasFeature, appleItunesApp, catalogEntry } from './appCatalog.js';
+import { listTrails } from './trails.js';
+import type { AppPrivacyPolicy, AppSupport, PostPreview, ProjectPreview, TrailDetails } from './types.js';
 
 export const SHARE_DIR = '_meta';
 const SITE_NAME = 'Jordan Christensen';
@@ -26,6 +28,8 @@ interface Page {
   image?: string;
   type: 'website' | 'article';
   lastModified?: string;
+  /** Safari's App Store banner or App Clip card (`apple-itunes-app`), for app pages with App Store details. */
+  appleItunesApp?: string;
 }
 
 function escape(value: string): string {
@@ -66,7 +70,38 @@ async function readList<T>(path: string): Promise<T[]> {
   }
 }
 
-async function appPages(): Promise<Page[]> {
+const METERS_PER_MILE = 1609.344;
+const FEET_PER_METER = 3.28084;
+
+/** "7.4 mi with 4,790 ft of climbing", for a trail's preview description. Empty for marker-only files. */
+export function trailStats(trail: Pick<TrailDetails, 'distance' | 'elevationGain'>): string {
+  if (!(trail.distance > 0)) return '';
+  const miles = `${(trail.distance / METERS_PER_MILE).toFixed(1)} mi`;
+  if (trail.elevationGain === null || !(trail.elevationGain > 0)) return miles;
+  return `${miles} with ${Math.round(trail.elevationGain * FEET_PER_METER).toLocaleString('en-US')} ft of climbing`;
+}
+
+/** The pages for an app's trails (`/apps/<id>/t/<trail>`), with the App Clip card. Retired trails have none. */
+async function trailPages(appId: string, projects: ProjectPreview[]): Promise<Page[]> {
+  if (!appHasFeature(appId, 'trails')) return [];
+  const projectId = catalogEntry(appId)?.projectId;
+  const image = await previewImage(projects.find(p => p.id === projectId)?.heroImage || undefined);
+  return (await listTrails(appId)).map(trail => {
+    const stats = trailStats(trail);
+    const about = [stats && `${stats}.`, (trail.description ?? '').trim()].filter(Boolean).join(' ');
+    return {
+      path: `/apps/${appId}/t/${trail.id}`,
+      title: trail.name,
+      description: summarize(about, `A trail to follow in TrekPoint.`),
+      image,
+      type: 'website' as const,
+      lastModified: trail.updatedAt,
+      appleItunesApp: appleItunesApp(appId, { clip: true }),
+    };
+  });
+}
+
+async function appPages(projects: ProjectPreview[]): Promise<Page[]> {
   const pages: Page[] = [];
   let entries: string[] = [];
   try {
@@ -83,6 +118,7 @@ async function appPages(): Promise<Page[]> {
         description: `How ${privacy.appName} handles your data.`,
         type: 'website',
         lastModified: privacy.lastUpdated,
+        appleItunesApp: appleItunesApp(id),
       });
     }
     const support = await readJSON<AppSupport>(join(appsDir, id, 'support.json')).catch(() => null);
@@ -92,8 +128,10 @@ async function appPages(): Promise<Page[]> {
         title: `${support.appName} Support`,
         description: summarize(support.subtitle, `Help and contact information for ${support.appName}.`),
         type: 'website',
+        appleItunesApp: appleItunesApp(id),
       });
     }
+    pages.push(...await trailPages(id, projects));
   }
   return pages;
 }
@@ -140,7 +178,7 @@ async function collect(): Promise<{ pages: Page[]; posts: PostPreview[] }> {
       lastModified: p.updatedAt ?? p.createdAt,
     });
   }
-  pages.push(...await appPages());
+  pages.push(...await appPages(projects));
   return { pages, posts };
 }
 
@@ -195,6 +233,7 @@ export function sharePage(template: string, page: Page): string {
     `<meta property="og:url" content="${escape(url)}" />`,
     ...(page.image ? [`<meta property="og:image" content="${escape(page.image)}" />`] : []),
     `<meta name="twitter:card" content="${page.image ? 'summary_large_image' : 'summary'}" />`,
+    ...(page.appleItunesApp ? [`<meta name="apple-itunes-app" content="${escape(page.appleItunesApp)}" />`] : []),
   ];
   return template
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escape(title)}</title>`)
