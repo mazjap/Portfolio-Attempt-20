@@ -430,6 +430,7 @@ Deploy the backend before using the new Folio against Prod: the old server ignor
 - [ ] **Apps tab:** it lists every app on Dev (and on Prod, after the deploy), with its pages. Add an app, create its privacy policy, and go back: it's listed. Add one and go back without creating a page: it's gone after a refresh.
 - [ ] **Media in use:** embed one post's image in another post (copy its `/media/…` path into the Markdown). Remove it from the first post and Publish: no cleanup error, and the image still shows in the second post. Then delete the first post: its folder keeps only that image (`ls public_html/media/posts/<id>`).
 - [ ] **Retried creates:** nothing to do by hand; it's covered by tests.
+- [ ] **Folio on iPhone against the Mac's dev server:** with `npm run dev` running in `backend/`, set Dev to `http://Jordans-Mac-Studio.local:3001` and save. Allow local network access when iOS asks (and incoming connections for `node` if macOS asks), then check that the lists load and a save works. Also try the Mac's IP (`ipconfig getifaddr en0`): Folio accepts it, but I couldn't confirm that iOS's transport security allows plain IP addresses, so if it fails, use the `.local` name.
 - [ ] **UI tests on macOS:** run `FolioUITests` once from Xcode on My Mac and allow it to control the computer (it times out until then).
 - [ ] **Folio CI:** after the next push to `Folio-App`, check the Actions run. The `macos-26` runner's Xcode and simulator names are the likely things to adjust.
 
