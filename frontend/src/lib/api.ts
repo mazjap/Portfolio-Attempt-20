@@ -23,7 +23,19 @@ async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function getText(url: string, signal?: AbortSignal): Promise<string> {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  return res.text();
+}
+
 const segment = encodeURIComponent;
+
+/** The GPX file's URL. `sign` (the trail link's `?s=`) is passed along so the scan counts under it. */
+export function trailGpxUrl(appId: string, trailId: string, sign: string | null = null): string {
+  const query = sign ? `?s=${encodeURIComponent(sign)}` : '';
+  return `${BASE}/api/apps/${segment(appId)}/trails/${segment(trailId)}${query}`;
+}
 
 export const api = {
   projects: {
@@ -39,5 +51,13 @@ export const api = {
   apps: {
     privacyPolicy: (id: string, signal?: AbortSignal) => get<AppPrivacyPolicy>(`/api/apps/${segment(id)}/privacy-policy`, signal),
     support: (id: string, signal?: AbortSignal) => get<AppSupport>(`/api/apps/${segment(id)}/support`, signal),
+  },
+  trails: {
+    /**
+     * A trail's GPX file as text. Each call counts as a scan on the server (`404` and `410` don't), so
+     * call it once per page view. A retired trail throws an `ApiError` with status `410`.
+     */
+    gpx: (appId: string, trailId: string, sign: string | null, signal?: AbortSignal) =>
+      getText(trailGpxUrl(appId, trailId, sign), signal),
   },
 };

@@ -51,6 +51,7 @@ frontend/
 │   │   ├── Blog.tsx             # Post list with tag filtering
 │   │   ├── BlogPost.tsx
 │   │   ├── AppPage.tsx          # Privacy policy / support pages for iOS apps
+│   │   ├── TrailPage.tsx        # A trail from a trailhead QR code (map, stats, markers, GPX)
 │   │   └── NotFound.tsx
 │   └── components/
 │       ├── layout/
@@ -139,6 +140,7 @@ All routes are defined in `App.tsx`. The heavier pages are lazy-loaded:
 | `/projects/:id` | `ProjectDetailPage` (lazy) | Loads `ProjectDetail` component |
 | `/blog` | `Blog` (lazy) | Tag filtering via `?tag=` query param |
 | `/blog/:id` | `BlogPost` (lazy) | |
+| `/apps/:appId/t/:trailId` | `TrailPage` (lazy) | Trail links from QR codes, `?s=` passed to the GPX request. Before the next route, which would match `t` as a page type |
 | `/apps/:appId/:pageType` | `AppPage` (lazy) | `pageType` must be `privacy-policy` or `support` |
 | `*` | `NotFound` | |
 
@@ -325,6 +327,27 @@ A hardcoded contact email (`jordan.c4922@gmail.com`) is always shown at the bott
 
 Legacy URL redirects (`/:appId-privacy` → `/apps/:appId/privacy-policy`, etc.) are handled in the server `.htaccess` before hitting the SPA, so old links shared before the routing change still work.
 
+## Trail Pages (`TrailPage.tsx`)
+
+`/apps/trekpoint/t/<id>` is what a trailhead QR code opens for anyone without the App Clip (and what Safari shows under the App Clip card). The backend's share page for it carries the card tag and the preview metadata (see "Site Files" in `backend/DEVDOC.md`); this page only draws the trail. `TRAIL_APPS` lists the apps that have trail pages (TrekPoint); any other `appId` gets the 404 page without a request.
+
+- **Loading:** one request for the GPX (`api.trails.gpx`, with the page's `?s=` passed along), through `useResource` with the app, trail, and sign as its key. Each GPX request counts as a scan on the server, so the page never fetches it twice: **Download GPX** saves the text it already has (a `blob:` URL), and only falls back to the link's own URL (without `s`) where `URL.createObjectURL` doesn't exist. The browser may answer a repeat visit within 5 minutes from its cache (`max-age=300`), which then isn't counted.
+- **Parsing:** `src/lib/gpx.ts` reads the file with `DOMParser` (any namespace, GPX 1.0 or 1.1): paths with their segments, markers, name, description, distance, and gain. The numbers use the server's rules (haversine with the same Earth radius, the 3 m threshold for gain, the same name and description fallbacks), and a test compares the two parsers on the same files, so the page, its link preview, and Folio agree. Colors and marker categories copy TrekPoint's `PathColor` and `MarkerCategory`: an unknown color falls back to orange for a recorded path (every point has a `<time>`) or red for a drawn one, and an unknown `<type>` is "Marker", as in the app.
+- **States:** a skeleton while loading; `404` and `410` both show "This trail isn't available" with the App Store badge and a link to support; other failures (including a file that won't parse) show `LoadErrorMessage` with **Try Again**.
+- **Stats** are in miles and feet (`formatMiles`, `formatFeet`), like the share page's description.
+- **The App Store badge** is Apple's official artwork, loaded from Apple's marketing tools (`toolbox.marketingtools.apple.com`): black in light mode, white in dark mode. The link carries the accessible name; the images have empty `alt`.
+
+### The map (`components/trails/TrailMap.tsx`)
+
+Leaflet 1.9 with OpenStreetMap's standard tiles (no key; the attribution is shown, as OSM's tile policy requires). It's lazy-loaded inside its own `ErrorBoundary`, so Leaflet and its CSS only load on trail pages, and a failure leaves the rest of the page working.
+
+- Each path is drawn twice: a dark outline, then the path in its color, so TrekPoint's white and yellow paths show on light tiles. Markers are circles in their category's color.
+- **Tooltips get DOM text nodes, never strings.** Leaflet treats a string as HTML, and names come from the uploaded file.
+- Scrolling the page doesn't zoom the map (the buttons and pinching do). The map's animations are off when the visitor prefers reduced motion, and the view never animates.
+- It fits the trail once the container has a size (a `ResizeObserver`), because the container can still be 0×0 when the effect runs under `Suspense`, and fitting then zooms all the way in.
+- The container is `isolate`, so Leaflet's high `z-index` layers stay under the navbar.
+- The marker list below the map has the same information as text.
+
 ---
 
 ## Images (`ResponsiveImage.tsx`)
@@ -380,7 +403,9 @@ They cover:
 - console focus behavior;
 - the Markdown fixes;
 - the cache (sharing requests, no cached failures, validation);
-- the helpers.
+- the helpers;
+- the GPX parser (TrekPoint's exports, colors, categories, GPX 1.0, routes) and that it matches the server's numbers (it imports `backend/src/lib/gpx.ts`, so the backend's dependencies must be installed; CI does that);
+- the trail page's states, the single GPX request, and the download without a second request (`TrailPage.test.tsx`, with the map mocked).
 
 Add a test with every fix. CI runs lint, tests, build, and audit.
 

@@ -38,6 +38,7 @@ What the TrekPoint app and App Clip need to know about the website side of the t
   - To check whether a saved trail has changed without counting a scan, use `HEAD`. It returns the same `ETag` and `Last-Modified`, and `HEAD` requests aren't counted.
 - **These count as `other`:** an `s` that isn't one of the trail's active signs (a retired sign, a typo, different capitalization), or one sent more than once (`?s=a&s=b`). An empty `s` counts as no sign.
 - **`404` and `410` responses aren't counted.**
+- **The counts are a floor.** With `max-age=300`, `URLSession`'s default cache (or a browser's) answers a repeat request within 5 minutes without asking the server, and that request isn't counted. If TrekPoint ever needs every invocation counted, it can send `Cache-Control: no-cache` on that request: the server then answers `304` (counted) when the file hasn't changed.
 - **Days are America/Denver days.**
 - **Nothing about the visitor is stored with the counts**: no IP address, device, or time of day. The web host's access logs do record IP addresses, as any web server's do, so TrekPoint's privacy policy should mention that trail downloads reach jordan-christensen.com.
 
@@ -57,7 +58,7 @@ The trail page, its share card, and Folio show stats the server works out at upl
 
 - **Distance:** great-circle (haversine) distance with an Earth radius of 6,371,008.8 m, summed over every track and route. The gap between one track segment and the next isn't counted. It's rounded to the nearest meter.
 - **Elevation gain:** meters climbed, counting a change only once it passes 3 m from the last counted point, so GPS noise doesn't add up. It's `null` when no point has an elevation.
-- **The name** comes from the first track's or route's `<name>`, then the file's own (`<metadata><name>`, or `<name>` on `<gpx>` in GPX 1.0), then the first waypoint's, then the ID.
+- **The name** comes from the first track or route that has a `<name>`, then the file's own (`<metadata><name>`, or `<name>` on `<gpx>` in GPX 1.0), then the first waypoint that has one, then the ID. The description works the same way, from `<desc>`, without the waypoint step.
 
 ## The trail page's App Clip card and link previews
 
@@ -65,7 +66,20 @@ The trail page, its share card, and Folio show stats the server works out at upl
 - **What the card shows** (its title, subtitle, and image) comes from the App Clip experience in App Store Connect, not from the page.
 - **An unknown or retired trail ID has no share page,** so its page has no tag and Safari shows no card. Scanning a printed code with the Camera still opens the App Clip, though, because the App Clip experience covers the whole URL prefix. So the clip must handle `404` and `410` itself.
 - **Link previews in Messages, Slack, and elsewhere use the GPX file's own text:**
-  - The trail's name becomes the preview's title. It's the first track's `<name>`, so whatever TrekPoint writes there is shown publicly.
+  - The trail's name becomes the preview's title. It's the first track's `<name>` (see "Stats the site shows"), so whatever TrekPoint writes there is shown publicly.
   - The description is the stats in miles and feet ("7.4 mi with 4,790 ft of climbing."), followed by the GPX's `<desc>`.
   - The image is TrekPoint's project image from the site.
 - **Changing a trail's signs doesn't change its page.** `?s=` is only for counting, and the page looks the same with or without it.
+
+## The trail web page
+
+What people see without the App Clip (or under Safari's card):
+
+- **One GPX request per visit,** with the link's `s` passed along, so web visits count under the right sign too. **Download GPX** saves the copy the page already has, so it doesn't count again.
+- **Colors and marker types follow TrekPoint's own rules,** copied from `PathColor` and `MarkerCategory`:
+  - A path's `trekpoint:color` is used if it's a known color name. Otherwise the path is orange when every point has a `<time>` (recorded) and red otherwise (drawn).
+  - A marker's `<type>` matches a category by name or ID, ignoring case, and anything else is "Marker".
+  - **If TrekPoint adds or renames a color or category, the website needs the same change** (`frontend/src/lib/gpx.ts`).
+- **The stats are in miles and feet.**
+- **A `404` and a `410` both show "This trail isn't available"**, with the App Store badge and a link to TrekPoint's support page.
+- **The App Store badge links to `https://apps.apple.com/app/id6743042859`.**

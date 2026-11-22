@@ -497,7 +497,7 @@ Both default to this month (in Denver). A bad month, `from` after `to`, or more 
   }
 }
 ```
-Days with no scans, and months with none, are left out. Days are in America/Denver, so a scan at 11 pm on a summer evening counts on that day, not the next.
+Days with no scans, and months with none, are left out. The totals are a floor: a browser or app that downloaded the GPX in the last 5 minutes (`max-age=300`) may use its cached copy without asking, and that visit isn't counted. Days are in America/Denver, so a scan at 11 pm on a summer evening counts on that day, not the next.
 
 **Storage:** `data/apps/<id>/scans/<yyyy-mm>.json`, the same shape as `days` for that month. A month file that can't be read is never written over: counts for it are dropped (and logged), and reading that month gets `500`. Scans aren't public, so `npm run snapshot` doesn't save them; they're only on the server (and in its backups). Shutdown waits for pending counts to be written.
 

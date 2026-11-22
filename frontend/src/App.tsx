@@ -13,6 +13,7 @@ const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'));
 const Blog = lazy(() => import('./pages/Blog'));
 const BlogPost = lazy(() => import('./pages/BlogPost'));
 const AppPage = lazy(() => import('./pages/AppPage'));
+const TrailPage = lazy(() => import('./pages/TrailPage'));
 
 /** The routed page, inside an error boundary that resets whenever the path changes. */
 function Page() {
@@ -27,6 +28,7 @@ function Page() {
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/blog" element={<Blog />} />
             <Route path="/blog/:id" element={<BlogPost />} />
+            <Route path="/apps/:appId/t/:trailId" element={<TrailPage />} />
             <Route path="/apps/:appId/:pageType" element={<AppPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

@@ -290,12 +290,15 @@ The printed URL is `https://jordan-christensen.com/apps/trekpoint/t/<id>` (optio
 
 ### 4. Frontend: the trail page (M)
 
-- [ ] Route `/apps/:appId/t/:trailId` → a lazy-loaded `TrailPage`, loaded with `useResource`. `api.ts` gains `getTrailGpx(appId, trailId, sign, signal)`, which returns text and passes the page's `?s=` along so browser scans are counted too.
-- [ ] `src/lib/gpx.ts`: parse with `DOMParser` into paths (`trk`/`rte`, name, description, points with elevation, color) and markers (`wpt`, name, description, type). Compute distance and elevation gain (ignoring changes under a few meters, so GPS noise doesn't inflate the gain).
-- [ ] The page: name and description, a map (`TrailMap`, lazy-loaded Leaflet) with the path in its TrekPoint color and the markers by type, distance and gain, a text list of the markers (the map isn't the only way to read them), a **Download GPX** link (`download="<id>.gpx"`), and the official App Store badge linking to `https://apps.apple.com/app/id6743042859`. Get the badge artwork from Apple's marketing resources.
-  - `404` / `410`: a friendly "This trail isn't available" message, with the App Store link. Other failures: `LoadErrorMessage`.
-  - `useDocumentTitle`, the site's light and dark tokens, readable on a phone in sunlight, reduced motion respected (no animated map moves).
-- [ ] Tests: the GPX parser (TrekPoint's own export, a `rte`-only file, markers with unknown types, missing elevation), distance and gain, and the page's loaded, unavailable, and error states.
+- [x] Route `/apps/:appId/t/:trailId` → a lazy-loaded `TrailPage`, loaded with `useResource`. `api.ts` gains `api.trails.gpx(appId, trailId, sign, signal)`, which returns text and passes the page's `?s=` along so browser scans are counted too. **Download GPX** saves the copy already loaded, so it isn't another scan.
+- [x] `src/lib/gpx.ts`: parse with `DOMParser` into paths (`trk`/`rte`, name, description, points with elevation, color) and markers (`wpt`, name, description, type). Distance and gain use the server's rules, checked by a test that runs both parsers. Colors and marker categories follow TrekPoint's `PathColor` and `MarkerCategory`, including its fallbacks.
+- [x] The page: name and description, a map (`TrailMap`, lazy-loaded Leaflet 1.9.4 with OSM tiles) with each path in its TrekPoint color (with a dark outline, so white paths show) and the markers by category, distance and climbing in miles and feet, a text list of the markers, **Download GPX**, and Apple's official App Store badge (loaded from Apple's marketing tools, black or white by theme) linking to `https://apps.apple.com/app/id6743042859`.
+  - `404` / `410`: "This trail isn't available", with the App Store badge and a support link. Other failures: `LoadErrorMessage`.
+  - `useDocumentTitle`, the site's light and dark tokens, reduced motion respected (no map animations).
+- [x] Tests (done November 21, 2026): `src/lib/gpx.test.ts` (7: TrekPoint's export, matching the server, colors, routes and GPX 1.0, missing elevation, non-GPX, categories, formatting) and `src/pages/TrailPage.test.tsx` (7: loaded with one request carrying `s`, download without a second request, `404`, `410`, error and retry, a non-GPX response, an app without trails). CI's frontend job now installs the backend's dependencies for the parser comparison.
+- Checked in a browser (desktop dark, phone light) against a scratch backend with a TrekPoint screenshot trail: map, markers, badge, unavailable page, and the scan counts.
+- The badge images and the map tiles come from Apple's and OpenStreetMap's servers, so visitors' browsers contact them. Self-hosting the badge is an option if that matters; the tiles can't be.
+- The copy under "Follow it in TrekPoint" ("Add it to the app to see it on the map along with your location.") and on the unavailable page are placeholders; adjust them to how TrekPoint describes itself.
 
 ### 5. Folio: trails, signs, and scans (L)
 
@@ -463,6 +466,7 @@ Deployed October 29, 2026. Checked items were confirmed against the live site wi
 ### TrekPoint trail links (after it's built)
 
 - [ ] **Folio against the dev backend:** export a trail from TrekPoint and use **Open in Folio** on the iPhone, and the file picker and drag and drop on the Mac. Check the preview, upload it, replace it with an edited export, add a sign, and export its QR code (print one to check it scans from a few feet away). Retire a test trail and a test sign, and check the confirmations.
+- [ ] **The trail page in Safari on an iPhone:** the map pans and pinches without trapping the page's scrolling, the markers' tooltips open on tap, and **Download GPX** saves `<id>.gpx` (or offers to open it in TrekPoint).
 - [ ] **The trail page locally:** scan the printed test code's Dev link (or open `/apps/trekpoint/t/<id>?s=<sign>`) on an iPhone and a desktop browser: map, stats, markers, Download GPX, App Store badge. Then check that Folio's Scans screen shows the visit under that sign. A made-up ID and a retired one show "This trail isn't available".
 - [ ] **Deploy:** backend first (new dependency, so press **Run NPM Install**), then the frontend (check that `~/public_html/.well-known/apple-app-site-association` arrived, next to whatever AutoSSL keeps in `.well-known/`), then the `.htaccess` changes, then restart for the share pages.
 - [ ] **Check the live site:** `npm run smoke -- https://jordan-christensen.com --trail <id>`, the `curl` checks in the brief, and Apple's CDN copy (`https://app-site-association.cdn-apple.com/a/v1/jordan-christensen.com`, up to a day behind).

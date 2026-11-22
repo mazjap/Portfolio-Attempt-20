@@ -120,8 +120,9 @@ export function elevationGain(points: Point[]): number {
   return gain;
 }
 
-export function parseGpx(data: Buffer | string): GpxResult {
-  const source = (typeof data === 'string' ? data : data.toString('utf-8')).replace(/^﻿/, '');
+/** Parses an uploaded file (a Buffer is a Uint8Array). No Node-only types, so the frontend's tests can compare parsers. */
+export function parseGpx(data: Uint8Array | string): GpxResult {
+  const source = (typeof data === 'string' ? data : new TextDecoder().decode(data)).replace(/^\uFEFF/, '');
   if (/<!DOCTYPE/i.test(source)) return { ok: false, errors: ['GPX files can\'t contain a DOCTYPE'] };
 
   const valid = XMLValidator.validate(source);

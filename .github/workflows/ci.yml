@@ -39,8 +39,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
       - run: npm ci
+      # src/lib/gpx.test.ts checks the trail page's GPX numbers against the server's parser.
+      - name: Install the backend's dependencies
+        run: npm ci --prefix ../backend
       - name: Lint
         run: npm run lint
       - name: Test
