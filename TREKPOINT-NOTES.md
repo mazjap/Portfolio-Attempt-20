@@ -38,6 +38,7 @@ What the TrekPoint app and App Clip need to know about the website side of the t
   - To check whether a saved trail has changed without counting a scan, use `HEAD`. It returns the same `ETag` and `Last-Modified`, and `HEAD` requests aren't counted.
 - **These count as `other`:** an `s` that isn't one of the trail's active signs (a retired sign, a typo, different capitalization), or one sent more than once (`?s=a&s=b`). An empty `s` counts as no sign.
 - **`404` and `410` responses aren't counted.**
+- **The site's own tools send `X-Count-Scan: no`,** so their downloads aren't counted: Folio, the backup, and the post-deploy check. TrekPoint and the App Clip must not send it.
 - **The counts are a floor.** With `max-age=300`, `URLSession`'s default cache (or a browser's) answers a repeat request within 5 minutes without asking the server, and that request isn't counted. If TrekPoint ever needs every invocation counted, it can send `Cache-Control: no-cache` on that request: the server then answers `304` (counted) when the file hasn't changed.
 - **Days are America/Denver days.**
 - **Nothing about the visitor is stored with the counts**: no IP address, device, or time of day. The web host's access logs do record IP addresses, as any web server's do, so TrekPoint's privacy policy should mention that trail downloads reach jordan-christensen.com.

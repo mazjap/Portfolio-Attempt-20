@@ -8,6 +8,7 @@ import { isValidContentId, isValidSlug } from '../lib/paths.js';
 import { mediaPathsIn, normalizeMediaPath } from '../lib/references.js';
 import { loadRecords, postProjections, projectProjections, recordFiles } from '../lib/regenerate.js';
 import { listingProblems, parse, postSchema, privacyPolicySchema, projectSchema, supportSchema } from '../lib/schemas.js';
+import { trailIssues } from '../lib/trailCheck.js';
 import type { PostDetail, ProjectDetail } from '../lib/types.js';
 
 type Level = 'error' | 'warning' | 'info';
@@ -70,8 +71,10 @@ async function checkApps(): Promise<void> {
       continue;
     }
     if (!isValidSlug(entry.name)) report('warning', where, "the folder name isn't a valid app ID, so its pages can't be reached");
+    for (const issue of await trailIssues(entry.name)) report(issue.level, issue.where, issue.message);
     for (const file of await readdir(join(appsDir, entry.name))) {
-      if (file.startsWith('.')) continue;
+      // Trails, retired trails, and scan totals are checked above.
+      if (file.startsWith('.') || file === 'trails' || file === 'scans' || file === 'retired-trails.json') continue;
       const schema = pages[file as keyof typeof pages];
       if (!schema) {
         report('warning', `${where}/${file}`, 'unexpected file');

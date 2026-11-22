@@ -320,21 +320,29 @@ In Folio's own repository. It needs steps 1 and 2 running on a dev backend, and 
 
 ### 6. Deployment files and tools (S)
 
-- [ ] `frontend/public/.well-known/apple-app-site-association` with the brief's JSON, so the frontend upload carries it. Check that the build's `dist/` includes it.
-- [ ] `deploy/public_html.htaccess`: `ForceType application/json` for the file, and `apps/[a-z0-9-]+/t/[a-z0-9-]+` added to the share-page rule.
-- [ ] `npm run smoke`: the association file (`200`, JSON, no redirect, under 128 KB); a missing trail's GPX is `404` JSON; the banner tag is on TrekPoint's support page and not on `/`. With `-- --trail <id>`, also that trail's GPX and the card tag on its page.
-- [ ] `npm run snapshot` saves the trails (GPX, `.json`, `retired-trails.json`) from the public list. `npm run check` reports trails whose `.json` is missing or doesn't match the GPX, and retired IDs that still have files.
+- [x] `frontend/public/.well-known/apple-app-site-association` with the brief's JSON, so the frontend upload carries it. The build's `dist/` includes it.
+- [x] `deploy/public_html.htaccess`: `ForceType application/json` for the file, and `apps/[a-z0-9-]+/t/[a-z0-9-]+` added to the share-page rule. Tested with a local Apache 2.4 (the Mac's own) in front of a scratch backend: the association file is `200` JSON with no redirect, trail pages get their share page (with `?s=` and a trailing slash), unknown or malformed trail IDs fall through to the app, and the existing rules still work.
+- [x] `npm run smoke`: the association file (`200`, JSON, no redirect, under 128 KB, with `applinks` and `appclips`); a missing trail's GPX is `404` JSON; the banner tag is on TrekPoint's support page and not on `/`. With `-- --trail <id>`, also that trail's GPX, its caching headers, and the card tag on its page.
+- [x] `npm run snapshot` saves the trails (GPX, `.json`, `retired-trails.json`) from the public list. `npm run check` reports trails whose `.json` or GPX is missing or that don't match, retired IDs that still have files, bad signs, and unreadable scan files (`src/lib/trailCheck.ts`).
+- [x] **Added:** tools send `X-Count-Scan: no`, and the server doesn't count those downloads, so backups, smoke tests, and Folio don't inflate the scan totals.
+- Tests (done November 21, 2026): `test/trailCheck.test.ts` (3), a snapshot test with trails that checks nothing was counted, and the opt-out in `test/scans.test.ts`. The smoke test and snapshot also ran against the Apache setup above.
 
 ### 7. Docs (S)
 
-- [ ] `backend/DEVDOC.md`: Trails, Signs, and Scans (storage, routes, status codes, the counter's rules, and a `curl` upload for testing before Folio has it). `frontend/DEVDOC.md`: the trail page and map. `DEPLOY.md`: the association file, keeping `.well-known/` on frontend uploads, and Apple's CDN check. `CLAUDE.md`: a line on trails, the new gitignored content, and the new API shapes Folio depends on.
-- [ ] A suggested sentence for TrekPoint's privacy policy (trail downloads reach this server, which logs IP addresses as any web server does, kept as long as the host's access logs; scan totals per trail and sign are kept without them). You edit the policy in Folio.
+- [x] `backend/DEVDOC.md`: Trails, Signs, and Scans (storage, routes, status codes, the counter's rules, the opt-out header, the integrity checks, and a `curl` upload for testing before Folio has it). `frontend/DEVDOC.md`: the trail page and map. `DEPLOY.md`: the association file, keeping `.well-known/` on frontend uploads, a first-deploy checklist with Apple's CDN check and App Store Connect, and backups. `CLAUDE.md`: trails, scans, the new gitignored content, and the opt-out.
+- [ ] A suggested sentence for TrekPoint's privacy policy is in **Decisions for you** below, for you to edit in Folio.
 
 ### 8. TrekPoint (iOS side, in its own repo)
 
 - [ ] Send `TREKPOINT-NOTES.md` (the edge cases and gotchas collected while building steps 1–7) to the TrekPoint maintainer with the updated brief.
 - [ ] Update the brief: the API path is `/api/apps/trekpoint/trails/<id>`, and the apps pass the invocation URL's `s` along on that request.
 - [ ] App changes (the brief's "not part of the website work"): the new path, forwarding `s`, and an install prompt (`SKOverlay`) in the clip after a trail is added.
+
+### Decisions for you
+
+- [ ] **TrekPoint's privacy policy:** add something like this (you edit the policy in Folio), and check how long Namecheap keeps access logs:
+
+  > **Trail links.** When you open a trail from a QR code or a link to jordan-christensen.com, the app (or the website) downloads that trail from jordan-christensen.com. Like any web server, it records your IP address in its access logs, which the host keeps for a limited time. The site also counts how many times each trail is opened each day, and from which sign, without storing anything about you or your device.
 
 ## Ideas (not planned yet)
 

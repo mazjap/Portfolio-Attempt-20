@@ -8,7 +8,8 @@
 </IfModule>
 ### AutoSSL-Satellite Don't Edit Above This Line ###
 
-# A copy of the live ~/public_html/.htaccess (deployed October 29, 2026). Keep them in step: edit this
+# A copy of the live ~/public_html/.htaccess (deployed October 29, 2026; the TrekPoint trail links
+# were added after that and need pasting in). Keep them in step: edit this
 # copy, then paste it into cPanel's File Manager. The AutoSSL block above is managed by cPanel; leave it
 # as it is. See DEPLOY.md ("The .htaccess").
 
@@ -25,9 +26,10 @@
     RewriteRule ^([^/]+)/support/?$ /apps/$1/support [R=301,L]
 
     # Share pages: the backend writes _meta/<path>.html (index.html with this page's title and
-    # Open Graph tags) so link previews work. Serve it when it exists; the URL doesn't change.
+    # Open Graph tags, and Safari's App Store banner or App Clip card on TrekPoint's pages) so link
+    # previews and the App Clip card work. Serve it when it exists; the URL (and its ?s=) doesn't change.
     RewriteCond %{DOCUMENT_ROOT}/_meta/$1.html -f
-    RewriteRule ^((?:projects|blog)(?:/[a-z0-9-]+)?|apps/[a-z0-9-]+/(?:privacy-policy|support))/?$ /_meta/$1.html [L]
+    RewriteRule ^((?:projects|blog)(?:/[a-z0-9-]+)?|apps/[a-z0-9-]+/(?:privacy-policy|support|t/[a-z0-9-]+))/?$ /_meta/$1.html [L]
 
     # Let real files and directories through (JS, CSS, images, etc.)
     RewriteCond %{REQUEST_FILENAME} !-f
@@ -40,6 +42,12 @@
     # Everything else → index.html, React Router takes over
     RewriteRule . /index.html [L]
 </IfModule>
+
+# Apple's association file (/.well-known/apple-app-site-association, uploaded with the frontend) has
+# no extension, so Apache wouldn't call it JSON. Apple requires application/json, with no redirect.
+<Files "apple-app-site-association">
+    ForceType application/json
+</Files>
 
 # HTML must revalidate so a deploy shows up right away; hashed files in /assets never change.
 <IfModule mod_headers.c>

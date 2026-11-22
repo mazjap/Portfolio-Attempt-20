@@ -11,10 +11,11 @@ The site runs on Namecheap cPanel shared hosting (CloudLinux): LiteSpeed serves 
 │   ├── lib/ routes/ middleware/ scripts/
 │   └── node_modules       # a link into ~/nodevenv/backend-server/22/ (managed by cPanel; don't replace it)
 ├── nodevenv/backend-server/22/   # the app's Node environment (created by cPanel)
-├── data/                  # content JSON (projects/, posts/, apps/); not in git, so back it up
+├── data/                  # content JSON (projects/, posts/, apps/, with TrekPoint's trails/ and scans/); not in git, so back it up
 ├── logs/app.log           # backend log (rotates to app.log.1 at 5 MB)
 └── public_html/           # contents of frontend/dist, plus:
     ├── .htaccess          # copy in deploy/public_html.htaccess
+    ├── .well-known/       # apple-app-site-association (from frontend/dist), next to AutoSSL's own files
     ├── media/             # uploaded images and their .w640/.w1280 sizes; not in git, so back it up
     ├── sitemap.xml        # written by the backend
     ├── feed.xml           # written by the backend
@@ -66,11 +67,12 @@ Notes:
 
 ## The `.htaccess`
 
-`deploy/public_html.htaccess` is a copy of the live `~/public_html/.htaccess` (as deployed October 29, 2026). Keep the two in step: edit the copy here, then paste it into cPanel's File Manager. It contains:
+`deploy/public_html.htaccess` is a copy of the live `~/public_html/.htaccess` (as deployed October 29, 2026; the TrekPoint trail-link changes below are in the copy and need pasting in with their first deploy). Keep the two in step: edit the copy here, then paste it into cPanel's File Manager. It contains:
 
 - cPanel's **AutoSSL block** (forces HTTPS). cPanel manages it, so leave it exactly as it is.
 - **Legacy app-link redirects:** `/<app>-privacy` and `/<app>-support` (302), and `/<app>/privacy-policy` and `/<app>/support` (301), all to `/apps/<app>/…`. App Store listings link to these, so keep them.
-- The **share-page rule:** serves `_meta/<path>.html` for `/projects`, `/blog`, `/projects/<id>`, `/blog/<id>`, and `/apps/<id>/<page>` when the backend has written one.
+- The **share-page rule:** serves `_meta/<path>.html` for `/projects`, `/blog`, `/projects/<id>`, `/blog/<id>`, `/apps/<id>/<page>`, and TrekPoint's trail pages `/apps/<id>/t/<trail>` when the backend has written one. The query string (a trail link's `?s=`) passes through.
+- **Apple's association file:** `ForceType application/json` for `apple-app-site-association`, which has no extension. Apple requires that type, over HTTPS, with no redirect.
 - The **single-page-app fallback**, which leaves `/api/` and `/media/` alone.
 - **Caching:** HTML revalidates (`no-cache`), and the hashed files in `/assets` are cached for a year.
 
@@ -92,7 +94,8 @@ Then, **backend first** (the frontend's RSS link and image sizes depend on it):
    - If the dependencies changed, press **Run NPM Install** on the app's page. It installs sharp's Linux binary too.
    - Press **Restart** (or `touch ~/backend-server/tmp/restart.txt`). At startup the backend rebuilds any missing indexes and rewrites `sitemap.xml`, `feed.xml`, and the share pages.
 2. **Frontend:** upload the contents of `frontend/dist/` into `~/public_html/`.
-   - Don't delete `media/`, `_meta/`, `sitemap.xml`, `feed.xml`, or `.htaccess`.
+   - Include the hidden `.well-known/` folder (Finder hides it: press ⇧⌘. to show it, or upload a zip). Upload its file into the existing `~/public_html/.well-known/`, next to whatever AutoSSL keeps there, rather than replacing the folder.
+   - Don't delete `media/`, `_meta/`, `sitemap.xml`, `feed.xml`, `.well-known/`, or `.htaccess`.
    - Leave the old files in `/assets` for a couple of weeks. A browser holding an old `index.html` still needs them, and with the caching headers that window is short.
 3. **Refresh the share pages:** they're copies of `index.html`, so they need rewriting after a frontend upload. Restart the app again, or run `node scripts/regenerate.js` (see Running scripts on the server).
 4. **Smoke test** from your Mac:
@@ -101,7 +104,7 @@ Then, **backend first** (the frontend's RSS link and image sizes depend on it):
    cd backend && npm run smoke -- https://jordan-christensen.com
    ```
 
-   It only sends GETs. Every line should say PASS. A WARN says what to do next.
+   It only sends GETs. Every line should say PASS. A WARN says what to do next. Add `--trail <id>` to also check one TrekPoint trail's GPX and its page's App Clip card. Its requests send `X-Count-Scan: no`, so they don't show up in the scan totals.
 5. Optionally, run `node scripts/check.js` on the server.
 
 ## Rolling back
@@ -120,8 +123,8 @@ Content in `~/data` isn't affected by code deploys. Phase 2 changed write behavi
   cd backend && npm run snapshot
   ```
 
-  This saves every project, post, and app page, plus every image the content uses, through the public site (GETs only). It writes to `~/Developer/portfolio-backups/<date>-live/` and a `.tgz` beside it, with a `MANIFEST.txt` listing what's covered and any problems. Run it before risky changes. It can't include images nothing references, the `.htaccess`, logs, or the app's settings.
-- **Everything, from the server:** in the cPanel terminal, run
+  This saves every project, post, and app page, TrekPoint's trails (each GPX as uploaded, its details, and the retired IDs), plus every image the content uses, through the public site (GETs only, without counting trail downloads as scans). It writes to `~/Developer/portfolio-backups/<date>-live/` and a `.tgz` beside it, with a `MANIFEST.txt` listing what's covered and any problems. Run it before risky changes. It can't include the trail scan totals (they need the API key), images nothing references, the `.htaccess`, logs, or the app's settings.
+- **Everything, from the server** (scan totals included): in the cPanel terminal, run
 
   ```sh
   cd ~ && tar czf portfolio-content-$(date +%F).tgz data public_html/media public_html/.htaccess
@@ -129,3 +132,22 @@ Content in `~/data` isn't affected by code deploys. Phase 2 changed write behavi
 
   Then download the file with File Manager.
 - **The host's backups:** confirm that the plan's backups (JetBackup or similar) include `~/data/` and `~/public_html/media/`, and how often they run.
+
+## TrekPoint trail links: the first deploy
+
+The trailhead QR codes (`TASKS.md`, "TrekPoint trail links") need a few one-time steps beyond the usual deploy:
+
+1. **Backend first.** It has a new dependency (`fast-xml-parser`), so press **Run NPM Install** before **Restart**.
+2. **Frontend,** including `.well-known/apple-app-site-association` (see step 2 of Every deploy). Check what AutoSSL already has in `~/public_html/.well-known/` and leave it alone.
+3. **The `.htaccess`:** paste in the copy from `deploy/public_html.htaccess` (the trail pages in the share-page rule, and the association file's type). Then restart the app, so the share pages are rewritten from the new `index.html`.
+4. **Check it:** `npm run smoke -- https://jordan-christensen.com` (and `--trail <id>` once a trail is uploaded). Then:
+
+   ```sh
+   curl -sI https://jordan-christensen.com/.well-known/apple-app-site-association
+   ```
+
+   It should be `200` with `application/json`, and no redirect. Apple's CDN fetches its own copy, up to a day later; check it at `https://app-site-association.cdn-apple.com/a/v1/jordan-christensen.com`.
+5. **App Store Connect:** register the advanced App Clip experience for the URL prefix `https://jordan-christensen.com/apps/trekpoint/t/`. The card's title, subtitle, and image come from there.
+6. **Upload a trail** with Folio (or the `curl` in `backend/DEVDOC.md`), add a sign, and scan its QR code with an iPhone.
+
+Retired trail IDs are listed in `~/data/apps/trekpoint/retired-trails.json`. There's no route to un-retire one: if one was retired by mistake, remove its entry there (in File Manager) and upload the trail again.

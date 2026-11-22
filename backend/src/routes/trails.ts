@@ -78,8 +78,9 @@ export function registerTrailRoutes(router: Router): void {
         return;
       }
       // Count the scan once the response is out: GETs answered with the file or a 304 (a repeat
-      // visit), not HEADs or failures. Counting never delays or fails the download.
-      if (req.method === 'GET') {
+      // visit), not HEADs or failures. Counting never delays or fails the download. Tools that read
+      // trails (Folio, the snapshot, the smoke test) send `X-Count-Scan: no` so they aren't counted.
+      if (req.method === 'GET' && req.get('X-Count-Scan')?.toLowerCase() !== 'no') {
         res.once('finish', () => {
           if (res.statusCode === 200 || res.statusCode === 304) void countScan(id, trailId, req.query.s);
         });

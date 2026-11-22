@@ -154,3 +154,12 @@ test('"other" can\'t be a sign ID, since unknown signs count under it', async ()
   assert.equal(res.status, 400);
   assert.match(res.body.error, /can't be "other"/);
 });
+
+test('tools that send X-Count-Scan: no aren\'t counted', async () => {
+  await addTrail('tool-trail');
+  assert.equal((await scan('tool-trail').set('X-Count-Scan', 'no')).status, 200);
+  assert.equal((await scan('tool-trail').set('X-Count-Scan', 'NO')).status, 200);
+  assert.equal((await scan('tool-trail').set('X-Count-Scan', 'yes')).status, 200);
+  await settle();
+  assert.deepEqual((await scansToday())['tool-trail'], { '-': 1 }, 'only the request without the opt-out counts');
+});

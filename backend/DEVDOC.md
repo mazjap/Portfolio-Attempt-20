@@ -142,6 +142,7 @@ npm run check   # read-only; exits with 1 if there are errors
   - Out-of-date or missing `index.json`/`nav.json`.
   - Unexpected files in `data/apps`.
   - Media referenced by content but missing from the media directory.
+- **Trails and scans** (`src/lib/trailCheck.ts`, for each app folder): errors for a trail with only its GPX or only its details, details or a GPX that can't be read, an unreadable `retired-trails.json` (every trail request would get `500`), and unreadable scan month files; warnings for details that don't match their GPX (re-upload to fix), invalid or repeated sign IDs, retired IDs whose files are still there, unexpected files, and trails on an app without the `trails` feature in `src/lib/appCatalog.ts`.
   - Leftover upload temp files.
 - **Notes:** media files that no content references.
 
@@ -477,7 +478,7 @@ curl -X PUT --data-binary @timp-summit.gpx -H "Authorization: Bearer $API_SECRET
 
 A minimal counter for the trail QR codes: how often each trail's GPX was downloaded, per day and per sign. It stores no IP address, device, referrer, or time of day, only daily totals (`src/lib/scans.ts`).
 
-**What counts:** a `GET /api/apps/:id/trails/:trailId` answered with `200` or `304` (a repeat visit counts again). `HEAD` requests, `404`s, `410`s, and errors don't. It's counted after the response is sent, under `withLock('scans', …)`; a failed count is logged and never affects the download.
+**What counts:** a `GET /api/apps/:id/trails/:trailId` answered with `200` or `304` (a repeat visit counts again). `HEAD` requests, `404`s, `410`s, and errors don't, and neither do requests with `X-Count-Scan: no`, which the site's own tools send when they read a trail (Folio, `npm run snapshot`, `npm run smoke`). Anyone can send that header, but it can only lower the counts. It's counted after the response is sent, under `withLock('scans', …)`; a failed count is logged and never affects the download.
 
 **Which sign:** the request's `s` (TrekPoint and the trail page pass the link's `?s=` along) if it's one of the trail's signs that isn't retired; `other` for any other value (a retired sign, a typo, an array); `-` when there's none or it's empty. `other` is therefore reserved and can't be a sign ID.
 
@@ -499,7 +500,7 @@ Both default to this month (in Denver). A bad month, `from` after `to`, or more 
 ```
 Days with no scans, and months with none, are left out. The totals are a floor: a browser or app that downloaded the GPX in the last 5 minutes (`max-age=300`) may use its cached copy without asking, and that visit isn't counted. Days are in America/Denver, so a scan at 11 pm on a summer evening counts on that day, not the next.
 
-**Storage:** `data/apps/<id>/scans/<yyyy-mm>.json`, the same shape as `days` for that month. A month file that can't be read is never written over: counts for it are dropped (and logged), and reading that month gets `500`. Scans aren't public, so `npm run snapshot` doesn't save them; they're only on the server (and in its backups). Shutdown waits for pending counts to be written.
+**Storage:** `data/apps/<id>/scans/<yyyy-mm>.json`, the same shape as `days` for that month. A month file that can't be read is never written over: counts for it are dropped (and logged), and reading that month gets `500`. Scans aren't public, so `npm run snapshot` doesn't save them (it does save the trails); they're only on the server (and in its backups). Shutdown waits for pending counts to be written.
 
 ---
 
@@ -591,9 +592,10 @@ The dev server runs on port 3001. The frontend Vite dev server proxies `/api` an
 - `site`: sitemap, feed, share pages, escaping.
 - `bootstrap`: first run from nothing.
 - `trails`: GPX parsing and stats, upload, download headers and `304`s, details, the list, signs, retiring, and the app list's `features`.
-- `scans`: what counts and under which sign, Denver days, the authenticated read and its range, unreadable month files.
+- `trailCheck`: `npm run check`'s trail and scan checks.
+- `scans`: what counts and under which sign (and the `X-Count-Scan: no` opt-out), Denver days, the authenticated read and its range, unreadable month files.
 - `writes`: conditional writes, create retries, app page versions, the app index, and media cleanup and in-use refusal on delete.
-- `snapshot`: the content backup against a running local server (app IDs, legacy media names, missing files). The script gets app IDs from `GET /api/apps`, falling back to the sitemap for a server deployed before that existed.
+- `snapshot`: the content backup against a running local server (app IDs, legacy media names, missing files, trails without counting scans). The script gets app IDs from `GET /api/apps`, falling back to the sitemap for a server deployed before that existed.
 
 Add a regression test with every fix. CI (`.github/workflows/ci.yml`) runs the type-check, tests, build, and audit.
 

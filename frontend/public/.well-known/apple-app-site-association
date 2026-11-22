@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["HFR8F4BT7E.com.mazjap.TrekPoint"],
+        "components": [
+          { "/": "/apps/trekpoint/t/*", "comment": "Trail links open TrekPoint" }
+        ]
+      }
+    ]
+  },
+  "appclips": {
+    "apps": ["HFR8F4BT7E.com.mazjap.TrekPoint.Clip"]
+  }
+}
