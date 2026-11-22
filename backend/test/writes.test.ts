@@ -129,9 +129,9 @@ test('GET /api/apps lists every app and which pages it has', async () => {
   const res = await api.get('/api/apps');
   assert.equal(res.status, 200);
   const byId = Object.fromEntries((res.body as { id: string }[]).map(app => [app.id, app]));
-  assert.deepEqual(byId.alpha, { id: 'alpha', appName: 'Alpha', pages: ['privacy-policy', 'support'] });
-  assert.deepEqual(byId.zeta, { id: 'zeta', appName: 'Zeta', pages: ['support'] });
-  assert.deepEqual(byId.broken, { id: 'broken', appName: 'broken', pages: ['support'] }, 'unreadable page: still listed, named by ID');
+  assert.deepEqual(byId.alpha, { id: 'alpha', appName: 'Alpha', pages: ['privacy-policy', 'support'], features: [] });
+  assert.deepEqual(byId.zeta, { id: 'zeta', appName: 'Zeta', pages: ['support'], features: [] });
+  assert.deepEqual(byId.broken, { id: 'broken', appName: 'broken', pages: ['support'], features: [] }, 'unreadable page: still listed, named by ID');
   assert.ok(!byId.empty && !byId.Bad_Name);
   const ids = (res.body as { id: string }[]).map(app => app.id);
   assert.deepEqual(ids, [...ids].sort());

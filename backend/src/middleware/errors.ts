@@ -11,6 +11,12 @@ interface HttpError extends Error {
   statusCode?: number;
   type?: string;
   expose?: boolean;
+  /** body-parser's size limit in bytes, on `entity.too.large` errors. */
+  limit?: number;
+}
+
+function formatBytes(bytes: number): string {
+  return bytes >= 1_000_000 ? `${+(bytes / 1_000_000).toFixed(1)} MB` : `${Math.round(bytes / 1000)} KB`;
 }
 
 /** JSON 404 for anything no route handled. */
@@ -40,7 +46,7 @@ export function errorHandler(err: HttpError, req: Request, res: Response, next: 
   if (status >= 400 && status < 500) {
     const message =
       err.type === 'entity.parse.failed' ? 'Malformed JSON body' :
-      err.type === 'entity.too.large' ? `Request body is larger than the ${JSON_BODY_LIMIT} limit` :
+      err.type === 'entity.too.large' ? `Request body is larger than the ${typeof err.limit === 'number' ? formatBytes(err.limit) : JSON_BODY_LIMIT} limit` :
       err.expose ? err.message : 'Bad request';
     logger.warn(`${req.method} ${req.originalUrl} → ${status}: ${message}`);
     res.status(status).json({ error: message });

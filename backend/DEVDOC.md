@@ -102,6 +102,7 @@ There is no database. All content is stored as pretty-printed JSON files.
 Each piece of content has its own file, named by its `id`:
 - `data/projects/my-project.json` → full `ProjectDetail` object
 - `data/posts/my-post.json` → full `PostDetail` object
+- `data/apps/<id>/privacy-policy.json` and `support.json`, and an app's trails under `data/apps/<id>/trails/` (see Trails in the API reference)
 
 ### Index files
 
@@ -418,9 +419,59 @@ Files are stored at `data/apps/<id>/privacy-policy.json` and `data/apps/<id>/sup
 
 **`GET /api/apps`** lists the apps (for Folio and `npm run snapshot`), read from the folders on each request, sorted by ID. Folders whose names aren't valid app IDs, and folders without either page, are left out:
 ```json
-[{ "id": "trekpoint", "appName": "TrekPoint", "pages": ["privacy-policy", "support"] }]
+[{ "id": "trekpoint", "appName": "TrekPoint", "pages": ["privacy-policy", "support"], "features": ["trails"] }]
 ```
-`appName` comes from the privacy policy, else the support page, else the ID (when the page can't be read).
+`appName` comes from the privacy policy, else the support page, else the ID (when the page can't be read). `features` comes from the app table in `src/lib/appCatalog.ts` (which also holds App Store IDs), and is empty for most apps. `trails` means the app has the trail routes below.
+
+### Trails — `/api/apps/:id/trails`
+
+For TrekPoint's trailhead QR codes. A code holds `https://jordan-christensen.com/apps/trekpoint/t/<trail>` (optionally `?s=<sign>`); TrekPoint, its App Clip, and the trail page download the trail as GPX from here. The routes exist only for apps with the `trails` feature (others get 404) and live in `src/routes/trails.ts`, registered on the apps router.
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/api/apps/:id/trails` | — | `{ trails: TrailSummary[], retired: RetiredTrail[] }`, trails sorted by name |
+| GET | `/api/apps/:id/trails/:trailId` | — | The GPX file (what the apps and the trail page load) |
+| GET | `/api/apps/:id/trails/:trailId/details` | — | `TrailDetails`, signs included |
+| PUT | `/api/apps/:id/trails/:trailId` | ✓ | Upload or replace the GPX: the file itself as the body, at most 2 MB |
+| PUT | `/api/apps/:id/trails/:trailId/signs` | ✓ | Replace the list of signs (JSON) |
+| DELETE | `/api/apps/:id/trails/:trailId` | ✓ | Retire the trail |
+
+**IDs are permanent.** Trail and sign IDs are printed on signs, so they follow the slug rule with at most 64 characters (`isValidTrailId`, the apps' own limit), and are never reused. Retiring a trail deletes its files and adds its ID to `retired-trails.json`; from then on every route for it gets **410**, including an upload. A sign can be retired but never removed or put back up.
+
+**The GPX download** (`GET …/:trailId`) is what TrekPoint depends on, so its responses are fixed: `200` with `Content-Type: application/gpx+xml; charset=utf-8`, `Cache-Control: public, max-age=300`, `ETag`, and `Last-Modified` (`res.sendFile`, which answers `If-None-Match` / `If-Modified-Since` with `304`); `410` for a retired trail; JSON `404` for anything else, including malformed IDs. The apps tell "taken down" from "no signal" by the status, so it must never fall through to HTML.
+
+**Uploading** takes the raw file as the body (any `Content-Type`; JSON is refused), authenticated before the body is read. `src/lib/gpx.ts` checks it the way TrekPoint reads files: GPX 1.0 or 1.1, no DOCTYPE (so no entity tricks; the parser also expands no entities), at least one track, route, or marker, valid coordinates and elevations, at least two points per path, and names and descriptions under 200 and 5,000 characters. Problems get `400` with all of them listed, a file over 2 MB gets `413`, and a retired ID gets `409`. The file is stored exactly as sent, so TrekPoint's `trekpoint:color` extension survives. Replacing a trail keeps its signs and `createdAt`. Uploads honor `X-Expected-Version` (the trail's `updatedAt`); one sent for a trail that doesn't exist gets `404`. Every upload and retirement refreshes the site files.
+
+```sh
+# Testing against a local backend (Folio is the normal way to upload)
+curl -X PUT --data-binary @timp-summit.gpx -H "Authorization: Bearer $API_SECRET" http://localhost:3001/api/apps/trekpoint/trails/timp-summit
+```
+
+**`TrailDetails`** is computed at upload, so lists and pages never re-parse the GPX:
+```json
+{
+  "id": "timp-summit",
+  "name": "Timp Summit",
+  "description": "",
+  "distance": 11920,
+  "elevationGain": 1460,
+  "bounds": { "minLat": 40.38, "minLon": -111.65, "maxLat": 40.39, "maxLon": -111.64 },
+  "pathCount": 1,
+  "pointCount": 2841,
+  "markerCount": 3,
+  "bytes": 214332,
+  "signs": [{ "id": "aspen-grove", "label": "Aspen Grove kiosk", "note": "On the map board", "addedAt": "…" }],
+  "createdAt": "2026-11-21T18:00:00.000Z",
+  "updatedAt": "2026-11-21T18:00:00.000Z"
+}
+```
+- `name` is the first path's name, else the file's (`<metadata><name>`, or `<name>` on `<gpx>` in 1.0), else the first marker's, else the ID. `description` follows the same order.
+- `distance` is in meters along every path (great-circle, segment by segment). `elevationGain` is meters climbed, counting a change only once it reaches 3 m from the last counted elevation (GPS noise otherwise inflates it), or `null` when no point has an elevation. The trail page and Folio should compute it the same way.
+- `TrailSummary` (in the list) is `id`, `name`, `distance`, `elevationGain`, `signCount` (signs not retired), and `updatedAt`. `RetiredTrail` is `{ id, name, retiredAt }`.
+
+**Signs** (`PUT …/signs`) take the whole list, `{ "signs": [{ "id", "label", "note"?, "retired"? }] }`, at most 50 per trail with retired ones included. The server sets `addedAt` and `retiredAt` (`retired: true` retires a sign; leaving `retired` out keeps it as it was). A list that drops an existing sign or sets `retired: false` on a retired one gets `400`. Signs bump the trail's `updatedAt` (so `X-Expected-Version` works) but not the GPX's `Last-Modified`.
+
+**Storage:** `data/apps/<id>/trails/<trailId>.gpx` and `<trailId>.json` (`TrailDetails`), and `data/apps/<id>/retired-trails.json`. Writes run under `withLock('apps', …)`. If `retired-trails.json` can't be read, trail routes fail with `500` rather than treating the list as empty, so a retired ID can't come back by accident.
 
 ---
 

@@ -31,7 +31,7 @@ export function tempPathFor(filePath: string): string {
  * Writes to a temporary file and renames it into place, so readers see either the old file or the
  * new one, never a partial write.
  */
-export async function writeFileAtomic(filePath: string, contents: string): Promise<void> {
+export async function writeFileAtomic(filePath: string, contents: string | Buffer): Promise<void> {
   const tempPath = tempPathFor(filePath);
   try {
     await writeFile(tempPath, contents, 'utf-8');

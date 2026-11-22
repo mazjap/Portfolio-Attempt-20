@@ -13,6 +13,17 @@ export function isValidSlug(value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_SLUG_LENGTH && SLUG.test(value);
 }
 
+// Trail and sign IDs are printed on signs (in QR codes), and TrekPoint refuses IDs longer than this.
+const MAX_PRINTED_ID_LENGTH = 64;
+
+/** A trail ID: a slug of at most 64 characters, since TrekPoint refuses longer ones. */
+export function isValidTrailId(value: unknown): value is string {
+  return isValidSlug(value) && value.length <= MAX_PRINTED_ID_LENGTH;
+}
+
+/** A sign ID (the `s` in a trail link): the same rule as trail IDs. */
+export const isValidSignId = isValidTrailId;
+
 /** A slug that can name a project or post file without colliding with `index.json`/`nav.json`. */
 export function isValidContentId(value: unknown): value is string {
   return isValidSlug(value) && !RESERVED_IDS.has(value);

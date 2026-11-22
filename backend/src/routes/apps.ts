@@ -9,6 +9,8 @@ import { isValidSlug, resolveInside } from '../lib/paths.js';
 import { applyUpdate, formatErrors, parse, privacyPolicySchema, supportSchema } from '../lib/schemas.js';
 import { logger } from '../lib/logger.js';
 import { refreshSiteFiles } from '../lib/site.js';
+import { appFeatures } from '../lib/appCatalog.js';
+import { registerTrailRoutes } from './trails.js';
 import type { AppPageType, AppSummary } from '../lib/types.js';
 import { expectedVersion, isRepeatedCreate, isStale, staleMessage } from '../lib/versions.js';
 
@@ -39,7 +41,7 @@ router.get('/', async (_req, res) => {
           logger.warn(`apps/${entry.name}/${page}.json can't be read: ${err}`);
         }
       }
-      if (pages.length) apps.push({ id: entry.name, appName: appName ?? entry.name, pages });
+      if (pages.length) apps.push({ id: entry.name, appName: appName ?? entry.name, pages, features: appFeatures(entry.name) });
     }
     res.json(apps);
   } catch (err) {
@@ -182,5 +184,6 @@ function pageRoutes(pageType: AppPageType, schema: typeof privacyPolicySchema, l
 
 pageRoutes('privacy-policy', privacyPolicySchema, 'privacy policy');
 pageRoutes('support', supportSchema, 'support page');
+registerTrailRoutes(router);
 
 export default router;
