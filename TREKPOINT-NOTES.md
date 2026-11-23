@@ -94,7 +94,7 @@ What people see without the App Clip (or under Safari's card):
   - A path's `trekpoint:color` is used if it's a known color name. Otherwise the path is orange when every point has a `<time>` (recorded) and red otherwise (drawn).
   - A marker's `<type>` matches a category by name or ID, ignoring case, and anything else is "Marker".
   - **If TrekPoint adds or renames a color or category, the website and Folio need the same change** (`frontend/src/lib/gpx.ts` and Folio's `GPXFile.swift`).
-- **The map uses TrekPoint's own Mapbox styles** (`mapbox://styles/mazjap/cmuotrw9m002x01spfkm010r6` and the satellite one, `…/cmuoqfddu002x01r7eukic1je`), so it looks like the app. **Don't delete or make those styles private** without telling the website; if they change, the page changes with them.
+- **The map uses TrekPoint's own Mapbox styles** (`mapbox://styles/mazjap/cmuotrw9m002x01spfkm010r6` and the satellite one, `…/cmuoqfddu002x01r7eukic1je`), so it looks like the app, except that the page removes their contour layers (`contour-lines`, `contour-labels-metric`, and `contour-labels-imperial`). **Don't delete or make those styles private, or rename those layers,** without telling the website; otherwise, if the styles change, the page changes with them.
 - **The stats are in miles and feet.**
 - **A `404` and a `410` both show "This trail isn't available"**, with the App Store badge and a link to TrekPoint's support page.
 - **The App Store badge links to `https://apps.apple.com/app/id6743042859`.**

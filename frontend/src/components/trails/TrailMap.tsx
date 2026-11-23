@@ -1,4 +1,5 @@
-// The trail page's map: Mapbox GL JS with TrekPoint's own styles (map or satellite), each path in its
+// The trail page's map: Mapbox GL JS with TrekPoint's own styles (map or satellite, without their
+// contour lines), each path in its
 // TrekPoint color over a dark outline, and the markers colored by category. Lazy-loaded, since Mapbox
 // GL is only needed on trail pages. The page also lists the markers as text, so the map isn't the only
 // way to read them. The token is VITE_MAPBOX_TOKEN (see frontend/DEVDOC.md, "The map").
@@ -7,7 +8,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import type { ParsedTrail } from '../../lib/gpx';
 import { prefersReducedMotion } from '../../lib/motion';
-import { CASING_COLOR, MAP_STYLES, trailMapData, type MapStyle, type TrailMapData } from '../../lib/trailMapData';
+import { CASING_COLOR, MAP_STYLES, removeContours, trailMapData, type MapStyle, type TrailMapData } from '../../lib/trailMapData';
 
 const TOKEN: string | undefined = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -25,8 +26,12 @@ function canUseWebGL(): boolean {
   }
 }
 
-/** Adds the trail's sources and layers. Called after each style loads, since a new style drops them. */
+/**
+ * Removes the contours and adds the trail's sources and layers. Called after each style loads, since a
+ * new style brings its contours back and drops the trail.
+ */
 function addTrail(map: mapboxgl.Map, data: TrailMapData): void {
+  removeContours(map);
   if (map.getSource('trail-paths')) return;
   map.addSource('trail-paths', { type: 'geojson', data: data.paths });
   map.addSource('trail-markers', { type: 'geojson', data: data.markers });

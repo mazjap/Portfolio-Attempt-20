@@ -2,7 +2,10 @@
 // tested without WebGL: the paths and markers as GeoJSON, and the area to show.
 import type { ParsedTrail } from './gpx';
 
-/** TrekPoint's own Mapbox styles (`MapStyleSetting` in the app), so the page looks like the app. */
+/**
+ * TrekPoint's own Mapbox styles (`MapStyleSetting` in the app), so the page looks like the app. The page
+ * removes their contour lines (`CONTOUR_LAYERS`).
+ */
 export const MAP_STYLES = {
   /** Mapbox Standard, plus terrain and contours. */
   map: 'mapbox://styles/mazjap/cmuotrw9m002x01spfkm010r6',
@@ -11,6 +14,25 @@ export const MAP_STYLES = {
 } as const;
 
 export type MapStyle = keyof typeof MAP_STYLES;
+
+/**
+ * The contour layers in both styles, which the website doesn't show. They're removed from the page's
+ * copy of each style after it loads, so the styles themselves (and TrekPoint) keep them.
+ */
+export const CONTOUR_LAYERS = ['contour-lines', 'contour-labels-metric', 'contour-labels-imperial'] as const;
+
+/** The part of a Mapbox GL map that `removeContours` uses. */
+interface LayerOwner {
+  getLayer(id: string): unknown;
+  removeLayer(id: string): unknown;
+}
+
+/** Removes the contour layers from the loaded style. A style without them is left as it is. */
+export function removeContours(map: LayerOwner): void {
+  for (const id of CONTOUR_LAYERS) {
+    if (map.getLayer(id)) map.removeLayer(id);
+  }
+}
 
 /** A dark outline under each path, so light colors (TrekPoint has white and yellow) show on any map. */
 export const CASING_COLOR = '#1C1C1E';

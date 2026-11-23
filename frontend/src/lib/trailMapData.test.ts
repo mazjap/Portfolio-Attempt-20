@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseGpx } from './gpx';
-import { MAP_STYLES, trailMapData } from './trailMapData';
+import { CONTOUR_LAYERS, MAP_STYLES, removeContours, trailMapData } from './trailMapData';
 
 const gpx = (body: string) => `<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">${body}</gpx>`;
 
@@ -31,6 +31,15 @@ describe('trailMapData', () => {
     expect(data.paths.features).toEqual([]);
     expect(data.isPoint).toBe(true);
     expect(data.bounds).toEqual([[-111, 40], [-111, 40]]);
+  });
+
+  it('removes the styles\' contour layers and leaves the rest', () => {
+    const layers = new Set(['background', 'contour-lines', 'contour-labels-metric', 'contour-labels-imperial', 'road']);
+    const map = { getLayer: (id: string) => layers.has(id) || undefined, removeLayer: (id: string) => layers.delete(id) };
+    removeContours(map);
+    expect([...layers]).toEqual(['background', 'road']);
+    expect(() => removeContours(map), 'a style without contours (or one already removed) is fine').not.toThrow();
+    expect(CONTOUR_LAYERS).toHaveLength(3);
   });
 
   it('uses TrekPoint\'s own Mapbox styles', () => {
