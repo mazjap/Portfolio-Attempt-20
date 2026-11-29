@@ -413,6 +413,15 @@ With both dev servers running, open `http://localhost:5173`.
 - [ ] Open an app page: the requested page should appear without waiting for the other.
 - [ ] Toggle dark mode on the new error and not-found screens.
 
+### November 25 batch: scroll minimap (#1, #2, #4)
+
+At 1280 px or wider unless noted.
+
+- [ ] Open a post with several images (keyboard-build) and scroll down the first time: the bars should not shift or resize, and the page itself should not jump as you reach each image.
+- [ ] At phone width (below 1280 px), load a long post with devtools Network open: its images should not download until you scroll near them.
+- [ ] Drag the blue indicator: the page follows, and the spot you grabbed stays under the pointer. Letting go doesn't jump. Click elsewhere in the minimap: that spot is centered. Try a touch screen or trackpad too.
+- [ ] Headings show their text, images show thumbnails, code shows lines (green for comment-only lines). Hover a heading or image (away from the indicator) for the larger preview, and click one to scroll to it. Check light and dark themes, and with reduce motion on.
+
 ### Frontend (phases 4–5)
 
 - [ ] Switch to light mode: muted text, links, the status colors, and inline code should be darker and still look right. Dark mode should look as before.
@@ -448,6 +457,11 @@ Deploy the backend before using the new Folio against Prod: the old server ignor
 - [ ] **Folio on iPhone against the Mac's dev server:** with `npm run dev` running in `backend/`, set Dev to `http://Jordans-Mac-Studio.local:3001` and save. Allow local network access when iOS asks (and incoming connections for `node` if macOS asks), then check that the lists load and a save works. Also try the Mac's IP (`ipconfig getifaddr en0`): Folio accepts it, but I couldn't confirm that iOS's transport security allows plain IP addresses, so if it fails, use the `.local` name.
 - [ ] **UI tests on macOS:** run `FolioUITests` once from Xcode on My Mac and allow it to control the computer (it times out until then).
 - [ ] **Folio CI:** after the next push to `Folio-App`, check the Actions run. The `macos-26` runner's Xcode and simulator names are the likely things to adjust.
+
+### November 25 batch (GitHub issues)
+
+- [ ] **Project card minimap (#5):** on `/projects`, cards with a hero image (TrekPoint, this portfolio, Flask Master) show no minimap. A code project with no image, or whose image fails to load (SwiftNES), shows the `.swift` placeholder and the minimap, with its star on the left if featured. Check light and dark.
+- [ ] **Decision: SwiftNES's hero image.** Its `heroImage` is `/media/projects/nes-emulator/hero.jpg`, which returns 404 on the live site (and in the local copy). The card's fallback covers it for now. The project's detail page (`ProjectDetail.tsx`, which shows `heroImage` when there's no media) also still requests the missing file; it renders nothing visible (empty `alt`), but it's another reason to fix the data. Either upload a hero in Folio or clear the field.
 
 ### Deploy (phases 1–5 together)
 
