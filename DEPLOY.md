@@ -74,7 +74,8 @@ Notes:
 - The **share-page rule:** serves `_meta/<path>.html` for `/projects`, `/blog`, `/projects/<id>`, `/blog/<id>`, `/apps/<id>/<page>`, and TrekPoint's trail pages `/apps/<id>/t/<trail>` when the backend has written one. The query string (a trail link's `?s=`) passes through.
 - **Apple's association file:** `ForceType application/json` for `apple-app-site-association`, which has no extension. Apple requires that type, over HTTPS, with no redirect.
 - The **single-page-app fallback**, which leaves `/api/` and `/media/` alone.
-- **Caching:** HTML revalidates (`no-cache`), and the hashed files in `/assets` are cached for a year.
+- **WebAssembly:** `.wasm` is served as `application/wasm` (so browsers compile the SwiftNES emulator while it downloads) and compressed.
+- **Caching:** HTML revalidates (`no-cache`), and the hashed files in `/assets` (JavaScript, CSS, and the emulator's `.wasm` and `.nes`) are cached for a year.
 
 There's no Passenger block or `SetEnv` in it: the app's routing and settings are managed from the Setup Node.js App page. Both `www.` and the bare domain serve the site. A www→bare redirect is optional and not in place.
 

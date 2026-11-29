@@ -1,10 +1,11 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useContext, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 import ResponsiveImage from './ResponsiveImage';
+import remarkEmbeds, { EMBED_TAG, type EmbedName } from '../../lib/embeds';
 
 interface Props {
   content: string;
@@ -73,6 +74,34 @@ function Code({ className: cls, children }: { className?: string; children?: Rea
   );
 }
 
+function EmbedLoadError() {
+  return (
+    <p className="my-6 rounded-lg border border-xcode-border-light dark:border-xcode-border p-4 text-sm text-xcode-muted">
+      This demo couldn't load. Reload the page to try again.
+    </p>
+  );
+}
+
+// Each embed is its own chunk, so pages without one never download it.
+const EMBEDS: Record<EmbedName, ComponentType> = {
+  swiftnes: lazy(() => import('../swiftnes/SwiftNESEmbed').catch(() => ({ default: EmbedLoadError }))),
+};
+
+/** Stands in while an embed's code loads: the same 256:240 screen, so the page doesn't jump. */
+function EmbedPlaceholder() {
+  return <div className="my-6 rounded-xl bg-[#28282B] aspect-[256/240]" aria-hidden="true" />;
+}
+
+function Embed({ name }: { name?: string }) {
+  const Component = name ? EMBEDS[name as EmbedName] : undefined;
+  if (!Component) return null;
+  return (
+    <Suspense fallback={<EmbedPlaceholder />}>
+      <Component />
+    </Suspense>
+  );
+}
+
 const components: Components = {
   h1: heading('h1', 'text-2xl font-semibold text-xcode-text-light dark:text-xcode-text mt-8 mb-4'),
   h2: heading('h2', 'text-xl font-semibold text-xcode-text-light dark:text-xcode-text mt-6 mb-3'),
@@ -129,10 +158,14 @@ const components: Components = {
   ),
 };
 
+// `![SwiftNES]` on a line of its own becomes <site-embed name="swiftnes"> (src/lib/embeds.ts).
+// It isn't an HTML element, so it's added beside the typed components.
+const allComponents = { ...components, [EMBED_TAG]: Embed } as Components;
+
 export default function MarkdownRenderer({ content, className = '' }: Props) {
   return (
     <div className={`prose-xcode min-w-0 ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSlug, rehypeHighlight]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkEmbeds]} rehypePlugins={[rehypeSlug, rehypeHighlight]} components={allComponents}>
         {typeof content === 'string' ? content : ''}
       </ReactMarkdown>
     </div>

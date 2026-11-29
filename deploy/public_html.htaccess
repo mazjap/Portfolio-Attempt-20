@@ -49,12 +49,19 @@
     ForceType application/json
 </Files>
 
+# The SwiftNES emulator (the ![SwiftNES] Markdown embed). Browsers compile WebAssembly while it
+# downloads only when it's served as application/wasm, and the 5.7 MB module compresses to 1.8 MB.
+AddType application/wasm .wasm
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE application/wasm
+</IfModule>
+
 # HTML must revalidate so a deploy shows up right away; hashed files in /assets never change.
 <IfModule mod_headers.c>
     <FilesMatch "\.html$">
         Header set Cache-Control "no-cache"
     </FilesMatch>
-    <FilesMatch "-[A-Za-z0-9_-]{8,}\.(js|css)$">
+    <FilesMatch "-[A-Za-z0-9_-]{8,}\.(js|css|wasm|nes)$">
         Header set Cache-Control "public, max-age=31536000, immutable"
     </FilesMatch>
 </IfModule>

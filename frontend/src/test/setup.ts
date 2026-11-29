@@ -32,3 +32,6 @@ if (typeof window.ResizeObserver === 'undefined') {
 
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 window.scrollTo = (() => {}) as typeof window.scrollTo;
+
+// jsdom has no canvas and logs an error when asked for one; drawing code checks for null.
+HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;

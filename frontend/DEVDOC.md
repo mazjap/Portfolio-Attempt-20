@@ -283,6 +283,22 @@ All markdown is rendered via `ReactMarkdown` with custom component overrides for
 - Tables sit in a horizontally scrolling box.
 - Images use `ResponsiveImage` (lazy, with `srcset`).
 - Raw HTML stays disabled.
+- **Embeds:** a paragraph that's only `![SwiftNES]` becomes the emulator (below).
+
+### Embeds (`src/lib/embeds.ts`)
+
+A line holding nothing but `![Name]`, for a name in `EMBED_NAMES` (case doesn't matter), becomes an interactive embed instead of a paragraph. `![Name]` with no `(url)` isn't image syntax, so CommonMark leaves it as text: the `remarkEmbeds` plugin finds paragraphs that are only that text and renames them to a `<site-embed name="…">` element (via `data.hName`), which `MarkdownRenderer` maps to the embed's component. Inline in a sentence, in code, or with an unknown name, the text stays as it is, and Folio's preview shows it as plain text. Each embed is a lazy chunk, so pages without one never load it; a placeholder with the same shape holds its place meanwhile. To add one, add its name to `EMBED_NAMES` and its component to `EMBEDS` in `MarkdownRenderer.tsx`.
+
+### SwiftNES (`components/swiftnes/`)
+
+`![SwiftNES]` embeds Jordan's NES emulator, SwiftNES (a separate repo, `~/Developer/SwiftNES/SwiftNES-Backend`), compiled to WebAssembly. Its browser build is copied into `src/vendor/swiftnes/` by `scripts/sync-swiftnes.sh` and committed, so the site builds without that repo: `swiftnes.js` (the core's JavaScript wrapper; its types are `swiftnes.d.ts`, kept by hand), `audio-worklet.js`, `swiftnes.wasm` (5.7 MB, 1.8 MB compressed), the bundled game BrickBreaker (MIT) with its license, and a `VERSION` file naming the commit. To update it: run `Wasm/build.sh` in SwiftNES-Backend, then `frontend/scripts/sync-swiftnes.sh`, then check `swiftnes.d.ts` against any API change.
+
+- `SwiftNESEmbed.tsx` is the window: a Simulator-style title bar with Run/Pause, Reset, Mute, Open ROM and Full screen; the 256×240 screen; touch controls on touch screens; and a caption with the keys and BrickBreaker's credit. It downloads nothing until the visitor presses Run or opens a ROM (the files are Vite `?url` assets, hashed, and `no-inline` where they're small).
+- `session.ts` (`EmulatorSession`) has no React in it: it loads the core, runs whole frames at 60 Hz from `requestAnimationFrame` (catching up at most three), sends each frame's samples to the audio worklet, and turns a trap in the core (`CrashError`) into the crashed state with Swift's message.
+- Keys only reach the game while its screen has focus, so the arrow keys still scroll the page otherwise. Presses shorter than a frame are latched so they count. Gamepads (two players) work while it runs.
+- It stops, and goes quiet, when less than 15% of it is on screen or the tab is hidden. Mute is remembered in `localStorage` (`swiftnes-muted`).
+- ROMs the visitor opens or drops stay in the browser. Only the mappers in `SUPPORTED_MAPPERS` run; others show a warning.
+- The server serves `.wasm` as `application/wasm` (see `deploy/public_html.htaccess`). Without it, `swiftnes.js` falls back to compiling after the download.
 
 Syntax highlighting is via `rehype-highlight` with Xcode-flavored token colors defined in `index.css`. The `.hljs` base sets `background: transparent` so the `pre` component's background shows through cleanly.
 

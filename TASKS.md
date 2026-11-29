@@ -103,7 +103,8 @@ Done October 29, 2026. Verified in headless Chrome against a production build (1
   - `vim`: a fake vim that `:q` won't leave, but Escape or `:q!` will.
   - `pet koda` 🐕, `man jordan`, `exit`.
   - Add the new commands to `help` and tab completion.
-- [ ] **⌘R actually runs something** (L): on a project page with a runnable demo, ⌘R opens a fake Simulator window running it. Start with the NES emulator if it can build to WebAssembly. Elsewhere ⌘R reloads as normal. Add a per-project `demo` field (see Backend), and lazy-load the runner.
+- [x] **SwiftNES embed** (M): a line holding only `![SwiftNES]` in any Markdown content becomes Jordan's NES emulator, compiled to WebAssembly, in a Simulator-style window (`src/lib/embeds.ts`, `components/swiftnes/`; see "Embeds" in `frontend/DEVDOC.md`). It loads nothing until Run, plays the bundled BrickBreaker (MIT) or the visitor's own ROM, with sound, keyboard, gamepads, and touch controls. The core's build is vendored in `src/vendor/swiftnes/` by `scripts/sync-swiftnes.sh`.
+- [ ] **⌘R actually runs something** (S now): on a page with an embed, ⌘R could press the embed's Run instead of reloading. Elsewhere ⌘R reloads as normal. The embed replaces the planned per-project `demo` field.
 - [ ] **Trail map** (L): a `/hikes` page drawing GPX tracks exported from TrekPoint, with distance, elevation, and date. MapLibre GL is free; Mapbox GL matches TrekPoint but needs a public token. Needs the backend hikes API and Folio upload.
 
 ## Backend
@@ -204,7 +205,6 @@ All checked items were verified end to end in a scratch copy on October 29, 2026
 
 ### Features
 
-- [ ] **Project demo field** (S): an optional `demo` (a URL or a bundled WebAssembly app's path) on projects, for "⌘R actually runs something".
 - [ ] **Hikes API** (M): `data/hikes/<id>.json` plus GPX files under `public_html/media/hikes/`, with the same ID rules, regeneration (`index.json` with stats), and auth as projects. Compute distance and elevation gain at upload. Strip or blur the first and last few hundred meters of each track so it doesn't reveal home locations.
 
 ## Folio
@@ -472,6 +472,12 @@ Deployed October 29, 2026. Checked items were confirmed against the live site wi
   - Paste a project URL into iMessage or Slack and check the preview.
   - Do one Folio edit and one upload against Prod.
 - [ ] Find out what Namecheap's backups (JetBackup or whatever the plan includes) cover, and how often. They should include `~/data/` and `public_html/media/`.
+
+### SwiftNES embed
+
+- [ ] **Add it in Folio:** put `![SwiftNES]` on a line of its own in the SwiftNES project's content (live, after deploying).
+- [ ] **Try it locally** with a scratch copy of a project containing `![SwiftNES]`: Run BrickBreaker with sound, keys after clicking the screen (and that arrows scroll the page when it isn't focused), P to pause, mute (remembered after a reload), Reset, full screen, opening and dropping your own `.nes` (Donkey Kong), a gamepad, and the touch controls on an iPhone. Scroll it out of view: it should stop and go quiet.
+- [ ] **Deploy:** upload the new frontend build (its `/assets` now include `swiftnes-*.wasm`), then paste the `.htaccess` changes. Check with `curl -sI https://jordan-christensen.com/assets/swiftnes-<hash>.wasm` that it says `Content-Type: application/wasm` and, with `-H 'Accept-Encoding: gzip'`, that it's compressed.
 
 ### TrekPoint trail links (after it's built)
 
