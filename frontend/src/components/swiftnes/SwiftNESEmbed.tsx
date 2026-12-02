@@ -1,10 +1,22 @@
 // The emulator a `![SwiftNES]` line in Markdown turns into (see src/lib/embeds.ts):
 // a Simulator-style window running SwiftNES, Jordan's NES emulator, compiled to
 // WebAssembly. Nothing is downloaded until the visitor presses Run or opens a ROM.
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import demoURL from '../../vendor/swiftnes/brickbreaker.nes?url';
 import demoLicenseURL from '../../vendor/swiftnes/brickbreaker.LICENSE.txt?url&no-inline';
 import { EmulatorSession, NESButton, readMuted, type SessionState } from './session';
+import SettingsPanel from './SettingsPanel';
+import {
+  DEFAULT_SETTINGS,
+  clearSettings,
+  describeKeys,
+  isDefaultSettings,
+  keyLabel,
+  loadKeyboardLayout,
+  loadSettings,
+  saveSettings,
+  type EmulatorSettings,
+} from './settings';
 
 const DEMO_NAME = 'BrickBreaker';
 const MAX_ROM_BYTES = 4 * 1024 * 1024;
@@ -16,20 +28,27 @@ const TOUCH_BUTTONS: Record<string, number> = {
 
 const maskFor = (names: string) => names.split(' ').reduce((all, name) => all | (TOUCH_BUTTONS[name] ?? 0), 0);
 
-function ToolbarButton({ label, onClick, disabled, pressed, children }: {
+function ToolbarButton({ label, onClick, disabled, pressed, expanded, controls, buttonRef, children }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
   pressed?: boolean;
+  /** For a button that opens a popover: whether it's open, and its ID. */
+  expanded?: boolean;
+  controls?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
       aria-pressed={pressed}
+      aria-expanded={expanded}
+      aria-controls={expanded ? controls : undefined}
       title={label}
       className="h-7 min-w-7 px-1.5 rounded-md text-xcode-muted hover:text-xcode-text hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-xcode-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-xcode-accent"
     >
@@ -60,6 +79,7 @@ const Icon = {
   sound: <svg viewBox="0 0 16 16" className="w-4 h-4" aria-hidden="true"><path d="M3 6.2h2.2L8.5 3.5v9L5.2 9.8H3z" fill="currentColor" /><path d="M10.5 5.8a3 3 0 0 1 0 4.4M12 4.3a5 5 0 0 1 0 7.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>,
   muted: <svg viewBox="0 0 16 16" className="w-4 h-4" aria-hidden="true"><path d="M3 6.2h2.2L8.5 3.5v9L5.2 9.8H3z" fill="currentColor" /><path d="M10.5 6.2l3.3 3.6M13.8 6.2l-3.3 3.6" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>,
   open: <svg viewBox="0 0 16 16" className="w-4 h-4" aria-hidden="true"><path d="M2.5 4.5h4l1.2 1.3h5.8v6.7h-11z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" /></svg>,
+  settings: <svg viewBox="0 0 16 16" className="w-4 h-4" aria-hidden="true"><path d="M2.5 4.5h4M9.5 4.5h4M2.5 11.5h7M12.5 11.5h1" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /><circle cx="8" cy="4.5" r="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="11" cy="11.5" r="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>,
   fullscreen: <svg viewBox="0 0 16 16" className="w-4 h-4" aria-hidden="true"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>,
 };
 
@@ -70,10 +90,17 @@ export default function SwiftNESEmbed() {
   const fileRef = useRef<HTMLInputElement>(null);
   const sessionRef = useRef<EmulatorSession | null>(null);
   const touchesRef = useRef(new Map<number, number>());
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsPanelRef = useRef<HTMLDivElement>(null);
+  const pausedForSettings = useRef(false);
+  const settingsId = useId();
 
   const [state, setState] = useState<SessionState>(() => ({ status: 'idle', title: null, message: null, muted: readMuted() }));
   const [touchHeld, setTouchHeld] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [settings, setSettings] = useState<EmulatorSettings>(loadSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [layout, setLayout] = useState<ReadonlyMap<string, string> | null>(null);
 
   useEffect(() => {
     const session = new EmulatorSession(canvasRef.current!, setState);
@@ -83,6 +110,23 @@ export default function SwiftNESEmbed() {
       sessionRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    sessionRef.current?.configure(settings);
+  }, [settings]);
+
+  // Key names as printed on this keyboard, where the browser can say (Chromium).
+  useEffect(() => {
+    let current = true;
+    void loadKeyboardLayout().then(map => current && setLayout(map));
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (settingsOpen) settingsPanelRef.current?.focus({ preventScroll: true });
+  }, [settingsOpen]);
 
   // Stop when scrolled out of view.
   useEffect(() => {
@@ -96,6 +140,50 @@ export default function SwiftNESEmbed() {
   const { status } = state;
   const active = status === 'running' || status === 'paused';
   const focusScreen = () => screenRef.current?.focus({ preventScroll: true });
+
+  const updateSettings = (next: EmulatorSettings) => {
+    if (next.volume !== settings.volume && next.volume > 0 && state.muted) sessionRef.current?.setMuted(false);
+    setSettings(next);
+    saveSettings(next);
+  };
+
+  const resetSettings = () => {
+    setSettings(DEFAULT_SETTINGS);
+    clearSettings();
+    if (state.muted) sessionRef.current?.setMuted(false);
+  };
+
+  // The game waits while the settings are open, and carries on when they close.
+  const openSettings = () => {
+    if (status === 'running') {
+      sessionRef.current?.setPaused(true);
+      pausedForSettings.current = true;
+    }
+    setSettingsOpen(true);
+  };
+
+  const closeSettings = (returnFocus: boolean) => {
+    setSettingsOpen(false);
+    const resume = pausedForSettings.current && sessionRef.current?.state.status === 'paused';
+    pausedForSettings.current = false;
+    if (resume) sessionRef.current?.setPaused(false);
+    if (returnFocus) {
+      if (resume) focusScreen();
+      else settingsButtonRef.current?.focus();
+    }
+  };
+
+  // A click anywhere else closes the settings.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target as Node;
+      if (settingsPanelRef.current?.contains(target) || settingsButtonRef.current?.contains(target)) return;
+      closeSettings(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  });
 
   const runDemo = () => {
     void sessionRef.current?.loadURL(demoURL, DEMO_NAME);
@@ -127,7 +215,7 @@ export default function SwiftNESEmbed() {
     if (event.metaKey || event.ctrlKey || event.altKey) return; // leave browser shortcuts alone
     const session = sessionRef.current;
     if (!session || !active) return;
-    if (event.code === 'KeyP') {
+    if (settings.keymap.pause.includes(event.code)) {
       session.setPaused(status === 'running');
       event.preventDefault();
       return;
@@ -178,12 +266,14 @@ export default function SwiftNESEmbed() {
   };
 
   const title = state.title ? `SwiftNES — ${state.title}` : 'SwiftNES';
+  const keys = describeKeys(settings.keymap, layout);
+  const pauseKey = settings.keymap.pause[0] ? ` (${keyLabel(settings.keymap.pause[0], layout)})` : '';
 
   return (
     <figure
       ref={rootRef}
       aria-label="SwiftNES, an NES emulator"
-      className="xcode-dark-tokens my-6 rounded-xl overflow-hidden border border-black/60 bg-[#28282B] shadow-xl text-xcode-text"
+      className="xcode-dark-tokens relative my-6 rounded-xl overflow-hidden border border-black/60 bg-[#28282B] shadow-xl text-xcode-text"
       onDragOver={(event) => {
         if (![...event.dataTransfer.types].includes('Files')) return;
         event.preventDefault();
@@ -204,9 +294,9 @@ export default function SwiftNESEmbed() {
         <span className="ml-2 min-w-0 flex-1 truncate text-xs font-medium text-xcode-text/80">{title}</span>
         <div className="flex items-center gap-0.5 shrink-0">
           {status === 'paused' ? (
-            <ToolbarButton label="Resume (P)" onClick={() => { sessionRef.current?.setPaused(false); focusScreen(); }}>{Icon.play}</ToolbarButton>
+            <ToolbarButton label={`Resume${pauseKey}`} onClick={() => { sessionRef.current?.setPaused(false); focusScreen(); }}>{Icon.play}</ToolbarButton>
           ) : status === 'running' ? (
-            <ToolbarButton label="Pause (P)" onClick={() => sessionRef.current?.setPaused(true)}>{Icon.pause}</ToolbarButton>
+            <ToolbarButton label={`Pause${pauseKey}`} onClick={() => sessionRef.current?.setPaused(true)}>{Icon.pause}</ToolbarButton>
           ) : (
             <ToolbarButton label={`Run ${DEMO_NAME}`} onClick={runDemo} disabled={status === 'loading'}>{Icon.play}</ToolbarButton>
           )}
@@ -216,6 +306,15 @@ export default function SwiftNESEmbed() {
           </ToolbarButton>
           <ToolbarButton label="Open a ROM" onClick={() => fileRef.current?.click()}>{Icon.open}</ToolbarButton>
           <ToolbarButton label="Full screen" onClick={toggleFullscreen}>{Icon.fullscreen}</ToolbarButton>
+          <ToolbarButton
+            label="Settings"
+            buttonRef={settingsButtonRef}
+            expanded={settingsOpen}
+            controls={settingsId}
+            onClick={() => (settingsOpen ? closeSettings(true) : openSettings())}
+          >
+            {Icon.settings}
+          </ToolbarButton>
         </div>
       </div>
 
@@ -224,19 +323,33 @@ export default function SwiftNESEmbed() {
         ref={screenRef}
         tabIndex={0}
         role="application"
-        aria-label={state.title ? `${state.title}. Use the arrow keys, X, Z, Enter and Shift to play.` : 'Game screen'}
+        aria-label={state.title ? `${state.title}. Keys: ${keys}.` : 'Game screen'}
         onKeyDown={onKeyDown}
         onKeyUp={(event) => sessionRef.current?.keyUp(event.code)}
         onBlur={() => sessionRef.current?.releaseAll()}
         onPointerDown={() => focusScreen()}
         className="relative bg-black outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-xcode-accent [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:justify-center"
       >
-        <canvas
-          ref={canvasRef}
-          width={256}
-          height={240}
-          className="block w-full h-auto [image-rendering:pixelated] [:fullscreen>&]:h-full [:fullscreen>&]:w-auto [:fullscreen>&]:max-w-full"
-        />
+        {/* Sized to the canvas, so scanlines line up with its rows; full screen, as big as fits. */}
+        <div className="relative [:fullscreen>&]:w-[min(100vw,calc(100vh*16/15))]">
+          <canvas
+            ref={canvasRef}
+            width={256}
+            height={240}
+            className={`block w-full h-auto ${settings.smoothing ? '' : '[image-rendering:pixelated]'}`}
+          />
+          {settings.scanlines && (
+            <div
+              aria-hidden="true"
+              data-testid="scanlines"
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                backgroundImage: 'linear-gradient(to bottom, transparent 50%, rgb(0 0 0 / 0.35) 50%)',
+                backgroundSize: '100% calc(100% / 240)',
+              }}
+            />
+          )}
+        </div>
 
         {status !== 'running' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center bg-black/75" role="status">
@@ -313,12 +426,25 @@ export default function SwiftNESEmbed() {
       <figcaption className="px-3 py-2 text-xs leading-5 text-xcode-text/60 border-t border-black/40 bg-[#2B2B2E]">
         {state.message && active && <span className="block text-xcode-yellow">{state.message}</span>}
         <span className="[@media(pointer:coarse)]:hidden">
-          Click the screen, then use <kbd className="font-sans">←↑↓→</kbd> to move, X for A, Z for B, Enter for Start, Shift for Select and P to pause. Gamepads work too.{' '}
+          Click the screen, then use {keys}. Gamepads work too, and you can change the keys in Settings.{' '}
         </span>
         Open or drop your own .nes file; it stays on your device.{' '}
         <a href="https://github.com/AleffCorrea/BrickBreaker" target="_blank" rel="noopener noreferrer" className="text-xcode-accent hover:underline">BrickBreaker</a>{' '}
         is by Aleff Correa (<a href={demoLicenseURL} target="_blank" rel="noopener noreferrer" className="text-xcode-accent hover:underline">MIT</a>).
       </figcaption>
+
+      {settingsOpen && (
+        <SettingsPanel
+          ref={settingsPanelRef}
+          id={settingsId}
+          settings={settings}
+          onChange={updateSettings}
+          canReset={state.muted || !isDefaultSettings(settings)}
+          onReset={resetSettings}
+          onClose={closeSettings}
+          layout={layout}
+        />
+      )}
 
       <input
         ref={fileRef}

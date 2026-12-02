@@ -4,6 +4,7 @@
 import wasmURL from '../../vendor/swiftnes/swiftnes.wasm?url';
 import workletURL from '../../vendor/swiftnes/audio-worklet.js?url&no-inline';
 import type { SwiftNES as Core } from '../../vendor/swiftnes/swiftnes.js';
+import type { KeyAction, Keymap } from './settings';
 
 type CoreModule = typeof import('../../vendor/swiftnes/swiftnes.js');
 
@@ -34,16 +35,19 @@ export const NESButton = {
   RIGHT: 1 << 7,
 } as const;
 
-export const KEY_BUTTONS: Record<string, number> = {
-  ArrowUp: NESButton.UP, KeyW: NESButton.UP,
-  ArrowDown: NESButton.DOWN, KeyS: NESButton.DOWN,
-  ArrowLeft: NESButton.LEFT, KeyA: NESButton.LEFT,
-  ArrowRight: NESButton.RIGHT, KeyD: NESButton.RIGHT,
-  KeyX: NESButton.A, KeyK: NESButton.A,
-  KeyZ: NESButton.B, KeyJ: NESButton.B,
-  Enter: NESButton.START, NumpadEnter: NESButton.START,
-  ShiftLeft: NESButton.SELECT, ShiftRight: NESButton.SELECT, Backspace: NESButton.SELECT,
+/** The controller button each key action presses. Pause isn't one: the embed handles it. */
+const ACTION_BUTTONS: Partial<Record<KeyAction, number>> = {
+  up: NESButton.UP, down: NESButton.DOWN, left: NESButton.LEFT, right: NESButton.RIGHT,
+  a: NESButton.A, b: NESButton.B, start: NESButton.START, select: NESButton.SELECT,
 };
+
+/** The settings the session itself uses (see settings.ts). */
+export interface SessionOptions {
+  keymap: Keymap;
+  /** 0 to 1. */
+  volume: number;
+  swapGamepadAB: boolean;
+}
 
 export function readMuted(): boolean {
   try {
@@ -62,13 +66,14 @@ function saveMuted(muted: boolean) {
 }
 
 /** Buttons held on a standard-mapping gamepad. The bottom and left face buttons are B, like an NES pad. */
-function gamepadButtons(pad: Gamepad | null | undefined): number {
+function gamepadButtons(pad: Gamepad | null | undefined, swapAB: boolean): number {
   if (!pad) return 0;
   const pressed = (i: number) => pad.buttons[i]?.pressed === true;
   const [x = 0, y = 0] = pad.axes;
+  const [a, b] = swapAB ? [NESButton.B, NESButton.A] : [NESButton.A, NESButton.B];
   let buttons = 0;
-  if (pressed(1) || pressed(3)) buttons |= NESButton.A;
-  if (pressed(0) || pressed(2)) buttons |= NESButton.B;
+  if (pressed(1) || pressed(3)) buttons |= a;
+  if (pressed(0) || pressed(2)) buttons |= b;
   if (pressed(8)) buttons |= NESButton.SELECT;
   if (pressed(9)) buttons |= NESButton.START;
   if (pressed(12) || y < -0.5) buttons |= NESButton.UP;
@@ -104,6 +109,9 @@ export class EmulatorSession {
   #destroyed = false;
 
   #keys = new Set<string>();
+  #keyButtons = new Map<string, number>();
+  #volume = 1;
+  #swapGamepadAB = false;
   #touch = 0;
   #tapped = 0; // pressed since the last frame, so a tap shorter than a frame still counts
 
@@ -213,6 +221,20 @@ export class EmulatorSession {
     this.#syncGain();
   }
 
+  /** Applies the visitor's settings. Keys no longer bound to anything are let go. */
+  configure({ keymap, volume, swapGamepadAB }: SessionOptions) {
+    this.#keyButtons.clear();
+    for (const [action, codes] of Object.entries(keymap) as [KeyAction, string[]][]) {
+      const button = ACTION_BUTTONS[action];
+      if (button === undefined) continue;
+      for (const code of codes) this.#keyButtons.set(code, (this.#keyButtons.get(code) ?? 0) | button);
+    }
+    for (const code of this.#keys) if (!this.#keyButtons.has(code)) this.#keys.delete(code);
+    this.#volume = Math.min(Math.max(volume, 0), 1);
+    this.#swapGamepadAB = swapGamepadAB;
+    this.#syncGain();
+  }
+
   /** Whether the emulator is on screen. Off screen it stops, so nobody hears a game they can't see. */
   setVisible(visible: boolean) {
     this.#visible = visible;
@@ -225,7 +247,7 @@ export class EmulatorSession {
 
   /** Returns whether the key is one of the controller's, so the caller can stop it scrolling the page. */
   keyDown(code: string): boolean {
-    const button = KEY_BUTTONS[code];
+    const button = this.#keyButtons.get(code);
     if (button === undefined) return false;
     this.#keys.add(code);
     this.#tapped |= button;
@@ -251,11 +273,11 @@ export class EmulatorSession {
   #readControllers(): [number, number] {
     let one = this.#tapped | this.#touch;
     this.#tapped = 0;
-    for (const code of this.#keys) one |= KEY_BUTTONS[code];
+    for (const code of this.#keys) one |= this.#keyButtons.get(code) ?? 0;
 
     const pads = [...(navigator.getGamepads?.() ?? [])].filter((pad): pad is Gamepad => pad?.connected === true);
-    one |= gamepadButtons(pads[0]);
-    return [one, gamepadButtons(pads[1])];
+    one |= gamepadButtons(pads[0], this.#swapGamepadAB);
+    return [one, gamepadButtons(pads[1], this.#swapGamepadAB)];
   }
 
   // MARK: Running
@@ -367,7 +389,9 @@ export class EmulatorSession {
   }
 
   #syncGain() {
-    this.#worklet?.port.postMessage({ type: 'gain', gain: this.#state.muted ? 0 : 1 });
+    // Squared, so the volume slider sounds even: loudness isn't linear in amplitude.
+    const gain = this.#state.muted ? 0 : this.#volume ** 2;
+    this.#worklet?.port.postMessage({ type: 'gain', gain });
   }
 
   #suspendAudio() {
