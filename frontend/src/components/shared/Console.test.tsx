@@ -45,4 +45,19 @@ describe('Console', () => {
     expect(document.activeElement).toBe(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('marks the button and floating panel so the stylesheet can move them clear of the scroll minimap', async () => {
+    // index.css moves [data-console-dock] left while <html> has data-scroll-minimap (ScrollMinimap sets it).
+    const { user } = setup();
+    const button = screen.getByRole('button', { name: 'Developer console' });
+    expect(button.hasAttribute('data-console-dock')).toBe(true);
+
+    await user.click(button);
+    const panel = () => screen.getByRole('dialog', { name: 'Developer console' });
+    expect(panel().hasAttribute('data-console-dock')).toBe(true);
+
+    // Full width spans the bottom of the window, so it doesn't move.
+    await user.click(screen.getByRole('button', { name: 'Full width' }));
+    expect(panel().hasAttribute('data-console-dock')).toBe(false);
+  });
 });

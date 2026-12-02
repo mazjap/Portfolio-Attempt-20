@@ -119,6 +119,12 @@
   }
 }
 
+/* The console button (and its floating panel) sit at the bottom right, where the scroll minimap is
+   (w-14) on detail pages from xl up. ScrollMinimap marks <html> while it shows, so they move left of it. */
+html[data-scroll-minimap] [data-console-dock] {
+  right: calc(3.5rem + 1rem);
+}
+
 /* Trail map popups (Mapbox GL) sit on a white box whatever the theme, so their text is always dark. */
 .mapboxgl-popup-content {
   color: theme('colors.xcode.text-light');

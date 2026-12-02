@@ -72,7 +72,7 @@ export interface ContentEl {
   level?: number;
   /** Headings: what it says (single line, shortened). */
   text?: string;
-  /** Images: the URL the article itself loaded, once it has loaded, so the thumbnail comes from cache. */
+  /** Images: the URL the article itself loaded, once it has loaded, for the hover preview (a cache hit). */
   thumb?: string;
   /** Images: the alt text. */
   alt?: string;
@@ -216,7 +216,7 @@ export function scanBlocks(root: HTMLElement): ContentEl[] {
       found.push({ ...base, type: 'list' });
     } else if (tag === 'IMG' || tag === 'FIGURE') {
       const img = tag === 'IMG' ? (el as HTMLImageElement) : el.querySelector('img');
-      // The URL the article loaded, so the thumbnail is a cache hit and no extra file is fetched.
+      // The URL the article loaded, so the hover preview is a cache hit and no extra file is fetched.
       const thumb = img && img.complete && img.naturalWidth > 0 ? img.currentSrc || img.src : undefined;
       found.push({ ...base, type: 'image', thumb, alt: img?.alt || undefined });
     } else if (tag === 'PRE') {

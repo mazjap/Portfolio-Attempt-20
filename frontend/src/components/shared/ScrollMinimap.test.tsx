@@ -96,6 +96,15 @@ describe('ScrollMinimap indicator', () => {
     expect(parseFloat(indicator.style.height)).toBeCloseTo(VIEW * SCALE);
   });
 
+  it('marks <html> while it shows, so the console button can move out of its way', () => {
+    const html = document.documentElement;
+    expect(html.hasAttribute('data-scroll-minimap')).toBe(false);
+    const { unmount } = render(<Page />);
+    expect(html.hasAttribute('data-scroll-minimap')).toBe(true);
+    unmount();
+    expect(html.hasAttribute('data-scroll-minimap')).toBe(false);
+  });
+
   it('is decorative: hidden from assistive tech and out of the tab order', () => {
     const { container, minimap } = setup();
     const root = container.querySelector('[aria-hidden="true"]')!;
@@ -277,27 +286,44 @@ describe('ScrollMinimap bars', () => {
     expect(second.textContent).toBe('Second');
   });
 
-  it('shows an image as a thumbnail of the file the article loaded', () => {
+  it('draws an image as a box with a generic picture icon, not the picture itself', () => {
     const { minimap } = setup(0, article());
-    const thumbs = minimap.querySelectorAll<HTMLImageElement>('[data-minimap-image] img');
-    expect(thumbs).toHaveLength(1);
-    expect(thumbs[0].getAttribute('src')).toBe('/media/photo.w1280.webp');
-    expect(parseFloat(thumbs[0].parentElement!.style.height)).toBeCloseTo(474 * SCALE);
+    const boxes = minimap.querySelectorAll<HTMLElement>('[data-minimap-image]');
+    expect(boxes).toHaveLength(1);
+    expect(parseFloat(boxes[0].style.height)).toBeCloseTo(474 * SCALE);
+    expect(boxes[0].querySelector('[data-minimap-image-icon]')).not.toBeNull();
+    expect(boxes[0].querySelector('img')).toBeNull(); // nothing downloaded or decoded for the minimap
   });
 
-  it('leaves a gray box until the image has loaded, then fills in the thumbnail', async () => {
+  it('sizes the icon to the box, and leaves it out of a box too short for it', () => {
+    const { minimap } = setup(0, (
+      <>
+        <img src="/a.webp" alt="" data-top="100" data-h="40" data-loaded="/a.webp" />
+        <img src="/b.webp" alt="" data-top="1000" data-h="2000" data-loaded="/b.webp" />
+      </>
+    ));
+    const [short, tall] = [...minimap.querySelectorAll<HTMLElement>('[data-minimap-image]')];
+    expect(short.querySelector('[data-minimap-image-icon]')).toBeNull(); // a 6 px box
+    expect(tall.querySelector('[data-minimap-image-icon]')!.getAttribute('width')).toBe('16');
+  });
+
+  it('shows the icon before the image loads, and the real image on hover once it has', async () => {
     const { container, minimap } = setup(0, article());
     const img = container.querySelector<HTMLImageElement>('article img')!;
     delete img.dataset.loaded;
     fireEvent.load(img); // rescan: not loaded yet
     await act(() => new Promise(r => setTimeout(r, 40)));
-    expect(minimap.querySelector('[data-minimap-image] img')).toBeNull();
-    expect(minimap.querySelector('[data-minimap-image]')).not.toBeNull();
+    const box = () => minimap.querySelector<HTMLElement>('[data-minimap-image]')!;
+    expect(box().querySelector('[data-minimap-image-icon]')).not.toBeNull();
+    fireEvent.pointerEnter(box(), { pointerType: 'mouse' });
+    expect(container.querySelector('[data-minimap-preview]')).toBeNull(); // nothing to show yet
+    fireEvent.pointerLeave(box());
 
     img.dataset.loaded = '/media/photo.w640.webp';
     fireEvent.load(img);
     await act(() => new Promise(r => setTimeout(r, 40)));
-    expect(minimap.querySelector('[data-minimap-image] img')!.getAttribute('src')).toBe('/media/photo.w640.webp');
+    fireEvent.pointerEnter(box(), { pointerType: 'mouse' });
+    expect(container.querySelector('[data-minimap-preview] img')!.getAttribute('src')).toBe('/media/photo.w640.webp');
   });
 
   it('draws code as one mark per line, in the code block', () => {

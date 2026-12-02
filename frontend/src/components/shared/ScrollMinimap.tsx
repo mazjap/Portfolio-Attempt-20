@@ -32,6 +32,21 @@ const JUMP_MARGIN = 64;
  * fractional, and a rescan at another scroll position can differ by rounding alone. */
 const SAME_BAR_TOLERANCE = 1;
 
+/** The picture icon drawn in an image's box: at most this big, and left out if less than the minimum fits. */
+const IMAGE_ICON_PX = 16;
+const MIN_IMAGE_ICON_PX = 6;
+
+/** A generic picture: a frame with a sun and a mountain. */
+function ImageIcon({ size }: { size: number }) {
+  return (
+    <svg data-minimap-image-icon width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden>
+      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" />
+      <circle cx="5.5" cy="6.25" r="1.25" fill="currentColor" stroke="none" />
+      <path d="M1.75 11.5 6 8l3 2.5 2.25-2 3 2.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 interface BarsProps {
   elements: ContentEl[];
   scale: number;
@@ -103,15 +118,18 @@ const Bars = memo(function Bars({ elements, scale, onHover, onJump }: BarsProps)
         }
 
         if (el.type === 'image') {
+          // A box where the image is, with a generic picture icon; hovering shows the real image.
+          const boxH = Math.max(h, 6);
+          const icon = Math.min(IMAGE_ICON_PX, boxH - 4);
           return (
             <div
               key={i}
               data-minimap-image
               {...interactive(el)}
-              className="absolute overflow-hidden rounded-sm cursor-pointer pointer-events-auto motion-safe:transition-shadow hover:ring-1 hover:ring-xcode-accent"
-              style={{ top, height: Math.max(h, 6), left: 3, right: 3, background: 'rgba(142,142,147,0.22)', border: '1px solid rgba(142,142,147,0.35)' }}
+              className="absolute flex items-center justify-center overflow-hidden rounded-sm cursor-pointer pointer-events-auto text-xcode-muted motion-safe:transition-shadow hover:ring-1 hover:ring-xcode-accent hover:text-xcode-accent"
+              style={{ top, height: boxH, left: 3, right: 3, background: 'rgba(142,142,147,0.22)', border: '1px solid rgba(142,142,147,0.35)' }}
             >
-              {el.thumb && <img src={el.thumb} alt="" draggable={false} decoding="async" className="block h-full w-full object-cover" />}
+              {icon >= MIN_IMAGE_ICON_PX && <ImageIcon size={icon} />}
             </div>
           );
         }
@@ -229,6 +247,11 @@ const Bars = memo(function Bars({ elements, scale, onHover, onJump }: BarsProps)
   );
 });
 
+// How many minimaps are showing. While any is, <html> has `data-scroll-minimap`, which index.css uses
+// to move the console button out of its way. (An attribute on <html> rather than `body:has(…)`: Chrome
+// doesn't always restyle a `:has()` match when the minimap mounts later.)
+let showing = 0;
+
 export default function ScrollMinimap({ contentRef, contentKey }: Props) {
   // The minimap only shows at xl (1280px) and up; below that it does no work at all.
   const visible = useIsXl();
@@ -242,6 +265,15 @@ export default function ScrollMinimap({ contentRef, contentKey }: Props) {
   const [hovered, setHovered] = useState<Pick<ContentEl, 'type' | 'absTop'> | null>(null);
   const hover = useCallback((el: ContentEl | null) => setHovered(el && { type: el.type, absTop: el.absTop }), []);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    showing++;
+    document.documentElement.setAttribute('data-scroll-minimap', '');
+    return () => {
+      if (--showing === 0) document.documentElement.removeAttribute('data-scroll-minimap');
+    };
+  }, [visible]);
 
   // Scroll and resize, at most once per frame.
   useEffect(() => {
@@ -280,7 +312,7 @@ export default function ScrollMinimap({ contentRef, contentKey }: Props) {
   // Rescan when the content changes (contentKey), and whenever the article resizes (images load,
   // code blocks wrap). The document height is re-measured with each scan, since content that loads
   // after the first render changes it. An image finishing loading doesn't always resize the article
-  // (the 4:3 box it reserved may already be right), but it does give the minimap its thumbnail.
+  // (the 4:3 box it reserved may already be right), but it does give the hover preview its picture.
   useEffect(() => {
     const root = contentRef.current;
     if (!visible || !root || contentKey === null) return;

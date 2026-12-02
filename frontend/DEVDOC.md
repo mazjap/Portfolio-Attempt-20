@@ -226,7 +226,7 @@ The detail page layout is a three-column flex row:
 ```
 
 - The sidebar is hidden below `lg` breakpoint (1024px). Below that, project and post pages show a "← All projects/posts" link, and app pages show Privacy/Support tabs above the content instead.
-- The scroll minimap is hidden below `xl` breakpoint (1280px)
+- The scroll minimap is hidden below `xl` breakpoint (1280px). While it shows, it sets `data-scroll-minimap` on `<html>`, and `index.css` uses that to move the console button (and its floating panel, but not the full-width one, via `data-console-dock`) left of the minimap so it doesn't cover it. It's an attribute on `<html>` rather than a `body:has(…)` rule because Chrome didn't restyle the `:has()` match when the minimap mounted after the button.
 - Both are `sticky top-12` with `h-[calc(100vh-3rem)]` to fill the viewport below the navbar
 - The routed content sits in `#main-content` (`tabIndex={-1}`), the target of the "Skip to content" link. On each new path, `RouteChangeHandler` scrolls to the top (or to the `#fragment`) and moves focus there. Detail pages render their own `<main>` beside the sidebar, so the wrapper is a plain `<div>`.
 
@@ -250,7 +250,7 @@ The minimap on detail pages is a live, DOM-scanning document map — not decorat
    - Paragraphs: rows of 2px grey bars simulating text lines
    - Lists: same as paragraph but slightly indented
    - Code blocks: light blue background with blue left border, and one mark per line of code (indent and length relative to the longest line; a line is green when everything on it is inside an `.hljs-comment` span from `rehype-highlight`, so `#if` or `*ptr` are never mistaken for comments, and code with a trailing comment isn't a comment line; deterministic; at most 60 lines kept, sampled evenly, and fewer drawn if they don't fit)
-   - Images/figures: a thumbnail of the picture, or a grey outlined box until it has loaded. The thumbnail is the URL the article itself loaded (`currentSrc`, usually the 1280 px size), so it comes from the browser's cache and costs no extra download or decode. An image `load`/`error` rescans, since a load doesn't always resize the article.
+   - Images/figures: a grey outlined box where the image is, with a generic picture icon in it (at most 16 px, sized to the box, and left out if less than 6 px fits), not the picture itself. Hovering shows the real image (see below), from the URL the article itself loaded (`currentSrc`, usually the 1280 px size), so it comes from the browser's cache and costs no extra download; before the image has loaded there is nothing to preview. An image `load`/`error` rescans, since a load doesn't always resize the article.
    - Blockquotes: grey left-border block
    - `<hr>`: 1px full-width grey rule
    - Tables: alternating row fills (header row is blue)

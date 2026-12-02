@@ -276,6 +276,7 @@ export default function Console() {
     <>
       <button
         ref={toggleRef}
+        data-console-dock
         onClick={() => setOpen(o => !o)}
         className="xcode-dark-tokens fixed bottom-4 right-4 z-50 w-9 h-9 rounded-lg bg-xcode-surface dark:bg-xcode-surface border border-xcode-border-light dark:border-xcode-border flex items-center justify-center text-xcode-muted hover:text-xcode-accent hover:border-xcode-accent transition-all shadow-lg font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-xcode-accent"
         title="Open console"
@@ -291,6 +292,7 @@ export default function Console() {
           id="developer-console"
           role="dialog"
           aria-label="Developer console"
+          data-console-dock={mode === 'float' ? '' : undefined}
           className={`xcode-dark-tokens overflow-hidden shadow-2xl border border-xcode-border-light dark:border-xcode-border ${positionCls}`}
         >
           <div className="bg-xcode-sidebar-light dark:bg-xcode-sidebar px-3 py-2 flex items-center gap-2 border-b border-xcode-border-light dark:border-xcode-border select-none">
